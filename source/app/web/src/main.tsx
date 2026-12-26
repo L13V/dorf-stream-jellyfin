@@ -7,7 +7,7 @@ import { ApiError, type JellyfinClient } from '@dorf/core';
 import hanken from '@fontsource-variable/hanken-grotesk/wght.css?inline';
 import archivo from '@fontsource-variable/archivo/wdth.css?inline';
 import styles from './styles.css?inline';
-import { watchApps } from './lib/apps';
+import { inApp, watchApps } from './lib/apps';
 import { cachedUser, forget, keep, ownPassword, restore } from './lib/cache';
 import { holdPictures, holdScroll, hostClient, isClassic, setClassic, stepAside, syncHost, watchAddress, watchLine, mendLoader, keepWheel, toPath } from './lib/host';
 import { HashRouter, useOurPath } from './lib/router';
@@ -21,7 +21,7 @@ import { Player } from './components/player';
 import { Door } from './components/door';
 import { atDoor, goWished, signedIn } from './lib/door';
 import { useOpening, useVideoPage } from './lib/player';
-import { cancel, carryOn, launching, watchStrays } from './lib/launch';
+import { cancel, carryOn, launching, watchBack, watchStrays } from './lib/launch';
 import { remember } from './lib/head';
 import { watchWire } from './lib/wire';
 import { Empty, Spinner, Toasts } from './components/ui';
@@ -71,12 +71,12 @@ function start() {
   // A sign-in service opens Jellyfin in a hidden frame for a moment. Nothing of ours is needed there.
   try { if (parent !== window && /\/sso\//i.test(parent.location.pathname)) return endBoot(true); } catch { /* another site's frame */ }
   // Stay out of the way where this cannot work well: browsers that are too old, and the apps that play video outside the page.
-  const w = window as { NativeShell?: unknown; __dorf?: { apps?: boolean } }, ua = navigator.userAgent;
+  const w = window as { __dorf?: { apps?: boolean } }, ua = navigator.userAgent;
   if (!('attachShadow' in Element.prototype) || !CSS.supports?.('color', 'color-mix(in srgb, red, blue)') || !CSS.supports('inset', '0')) return console.info('[Dorf-Stream] this browser is too old for the new look; showing Jellyfin as it is'), endBoot(true);
-  if (w.NativeShell && !w.__dorf?.apps && /Android|iPhone|iPad|Mobile|JellyfinMediaPlayer|QtWebEngine/i.test(ua)) return endBoot(true);
+  if (/JellyfinMediaPlayer|QtWebEngine/i.test(ua) || (inApp() && !w.__dorf?.apps && /Android|iPhone|iPad|Mobile/i.test(ua))) return endBoot(true);
   // Other plugins listen for single letters as shortcuts, and cannot see that the letter is being typed into one of our text boxes. Keep typing to ourselves.
   for (const type of ['keydown', 'keypress', 'keyup'] as const) addEventListener(type, e => { const t = e.composedPath()[0]; if (e.key?.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && t instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(t.tagName) && t.getRootNode() === document.getElementById('dorf-root')?.shadowRoot) e.stopImmediatePropagation(); }, true);
-  watchApps(() => { if (!launching()) return false; cancel(); return true; }); keepWheel(); watchStrays(); watchWire(); watchLine(); mendLoader(); watchAddress(); holdScroll(); holdPictures();
+  watchApps(() => { if (!launching()) return false; cancel(); return true; }); keepWheel(); watchBack(); watchStrays(); watchWire(); watchLine(); mendLoader(); watchAddress(); holdScroll(); holdPictures();
   const outer = document.createElement('style'); outer.id = 'dorf-outer';
   outer.textContent = `${hanken}\n${archivo}\n#jellyfinEnhancedUserPrefsLink,#jellyfinEnhancedUserMenuLink,#jellyfinEnhancedSettingsLink,#je-header-launcher,#je-header-launcher-panel,#jellyfin-enhanced-panel{display:none!important}html.dorf-nopw form:has(#txtCurrentPassword),html.dorf-nopw #btnResetPassword{display:none!important}html.dorf-settings .toastContainer{opacity:0!important;pointer-events:none!important}html.dorf-on{background:#0f0e18!important;overflow-y:auto!important;scrollbar-color:#3a3a42 transparent}html.dorf-on body{background:#0f0e18!important;overflow:visible!important;height:auto!important}html.dorf-on.dorf-locked{overflow:hidden!important}html.dorf-on body>:not(#dorf-root):not(.dialogContainer):not(.dialogBackdrop):not(.toastContainer):not(.videoPlayerContainer):not(script):not(style){display:none!important}html:not(.dorf-on):not(.dorf-player) #dorf-root{display:none}#dorf-root{display:block;position:relative}html.dorf-player #dorf-root{z-index:1001}html.dorf-film{overflow:hidden!important;background:#000!important}html.dorf-film #dorf-root{position:fixed;inset:0}::view-transition-old(root),::view-transition-new(root){animation-duration:.26s;animation-timing-function:cubic-bezier(.3,0,.3,1)}html.dorf-quiet .dialogContainer,html.dorf-quiet .dialogBackdrop,html.dorf-launch .dialogContainer,html.dorf-launch .dialogBackdrop,html.dorf-door .dialogContainer,html.dorf-door .dialogBackdrop,html.dorf-door .toastContainer{opacity:0!important;pointer-events:none!important}html.dorf-film video.htmlvideoplayer.dorf-fill{object-fit:cover!important}html.dorf-film #pause-screen-overlay{display:none!important}html.dorf-film .skinHeader,html.dorf-film header.MuiAppBar-root,html.dorf-film .videoOsdBottom,html.dorf-film .upNextContainer,html.dorf-film .syncPlayContainer{visibility:hidden!important;pointer-events:none!important}html.dorf-player .videoPlayerContainer{animation-name:dorf-in!important;animation-duration:1ms!important}@keyframes dorf-in{from{opacity:.99}to{opacity:1}}html.dorf-film .videoSubtitles{transition:bottom .25s;bottom:4vh}html.dorf-film.dorf-controls .videoSubtitles{bottom:190px}html.dorf-film .videoSubtitlesInner,html.dorf-film .videoSecondarySubtitlesInner{background:none;font-family:"Hanken Grotesk Variable",sans-serif;font-weight:550;text-shadow:0 2px 5px rgba(0,0,0,.95),0 0 14px rgba(0,0,0,.6)}html.dorf-film .skip-button-container{z-index:1002;bottom:9vh;transition:bottom .25s}html.dorf-film.dorf-controls .skip-button-container{bottom:200px}html.dorf-film .skip-button{margin-right:4vw;padding:14px 26px;border-radius:999px;background:#fff;color:#0a0a0f;font:650 17px "Hanken Grotesk Variable",sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.45)}html.dorf-film .skip-button:hover{background:#dfe3ee}#dorf-back{position:fixed;right:16px;bottom:16px;z-index:99999;padding:10px 16px;border:0;border-radius:6px;background:#fff;color:#0a0a0c;font:600 14px "Hanken Grotesk Variable",sans-serif;cursor:pointer}`;
   document.head.appendChild(outer);

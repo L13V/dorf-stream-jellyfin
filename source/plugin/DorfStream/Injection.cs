@@ -64,7 +64,7 @@ public class PageFilter(ILogger<PageFilter> log) : IStartupFilter
             at = at < 0 ? -1 : html.IndexOf('>', at) + 1;
             if (at > 0)
             {
-                var tag = Boot.Replace("__APPS__", s.InApps ? "true" : "false", StringComparison.Ordinal) + $"<script defer fetchpriority=\"high\" src=\"../DorfStream/web/dorf.js?v={WebFiles.Stamp}\" onerror=\"document.documentElement.classList.remove('dorf-boot')\"></script>";
+                var tag = Boot.Replace("__APPS__", s.PhoneApps ? "true" : "false", StringComparison.Ordinal) + $"<script defer fetchpriority=\"high\" src=\"../DorfStream/web/dorf.js?v={WebFiles.Stamp}\" onerror=\"document.documentElement.classList.remove('dorf-boot')\"></script>";
                 bytes = Encoding.UTF8.GetBytes(html.Insert(at, tag));
                 ctx.Response.Headers.Remove("ETag");
                 ctx.Response.Headers.Remove("Last-Modified");

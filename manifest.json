@@ -9,11 +9,11 @@
     "versions": [
       {
         "version": "0.8.1.0",
-        "changelog": "A shorter profile menu: the switches for animations and TV mode are only under Settings now.",
+        "changelog": "A shorter profile menu: the switches for animations and TV mode are only under Settings now. On phones, Back while a film is still loading, or while it plays, goes straight back to its page.",
         "targetAbi": "12.0.0.0",
         "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.8.1.0.zip",
-        "checksum": "d8d6ec43353186661433c75aa93b496b",
-        "timestamp": "2026-12-26T20:25:32Z"
+        "checksum": "994191b484900164c4f6a152ce7fe207",
+        "timestamp": "2026-12-26T20:44:23Z"
       },
       {
         "version": "0.8.0.0",

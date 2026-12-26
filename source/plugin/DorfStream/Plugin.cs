@@ -11,8 +11,8 @@ public class Settings : BasePluginConfiguration
     /// <summary>Off means Jellyfin looks exactly as it did before the plugin.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Also inside the Jellyfin phone apps, which show the same web pages but play video their own way.</summary>
-    public bool InApps { get; set; }
+    /// <summary>Inside the Jellyfin phone apps too. They show the same web pages, but may play video in a player of their own.</summary>
+    public bool PhoneApps { get; set; } = true;
 
     /// <summary>"clips" plays short pieces of the server's own files first, "trailers" plays trailers first, "none" plays nothing.</summary>
     public string PreviewSource { get; set; } = "trailers";

@@ -5,6 +5,7 @@ import { askServerToPlay, deliver, jellyfinReady } from './host';
 import { listen } from './wire';
 import { holdLoads } from './queue';
 import { aim, serve } from './head';
+import { onUpright } from './sideways';
 import { onTaken, ownPlayer } from './apps';
 
 export type Phase = 'asking' | 'preparing' | 'loading' | 'tap' | 'failed';
@@ -25,7 +26,7 @@ const read = new WeakSet<Element>(); // closing one also goes a page back, so ne
 function message(): string { for (const d of document.querySelectorAll<HTMLElement>('.dialogContainer .dialog')) { if (read.has(d) || d.classList.contains('hide') || d.classList.contains('actionSheet') || !d.getClientRects().length) continue; read.add(d); const text = (d.querySelector<HTMLElement>('.text, .formDialogContent') ?? d).innerText.trim().split('\n')[0].slice(0, 160); d.querySelector<HTMLElement>('button.btnOption, .formDialogFooterItem, button')?.click(); if (text) return text; } return ''; }
 
 export async function launch(c: JellyfinClient, item: Item, fromStart = false): Promise<void> {
-  const from = location.hash, id = ++count, mine = () => now?.id === id; client = c; unwanted = false; startedAt.t = performance.now(); startedAt.took = 0;
+  const from = location.hash, id = ++count, mine = () => now?.id === id; client = c; unwanted = false; tries++; startedAt.t = performance.now(); startedAt.took = 0;
   now = { id, item, fromStart, phase: 'asking', why: '', converting: false, before: video()?.currentSrc ?? '', from: from.startsWith('#/video') ? now?.from ?? '#/home' : from }; tell(); holdLoads(true); serve(item.Id);
   const fail = (why: string) => { if (mine() && now!.phase !== 'failed') put({ phase: 'failed', why }); };
   let heard = 0, maybe = 0, bad = 0, moved = performance.now();
@@ -38,7 +39,7 @@ export async function launch(c: JellyfinClient, item: Item, fromStart = false): 
     if (w.kind === 'stream' && w.stage === 'bad' && ++bad >= 3) fail('The server could not convert this title for your browser.');
   });
   // In a phone app the film can go to the app's own player, on top of this page. Then there is nothing to wait for here.
-  const taken = () => { if (!mine()) return; heard ||= performance.now(); landed = id; listen(null); serve(null); setTimeout(() => { if (mine()) { now = null; tell(); } holdLoads(false); }, 700); }; onTaken(taken);
+  const gone = () => { if (!mine()) return; heard ||= performance.now(); landed = id; listen(null); serve(null); setTimeout(() => { if (mine()) { now = null; tell(); } holdLoads(false); }, 700); }; taken = gone;
   // Should the app not say so, the server knows what this phone is playing.
   const elsewhere = async () => { try { const s = await c.get<{ NowPlayingItem?: { Id: string } }[]>('/Sessions', { deviceId: c.platform.deviceId }); return s.some(x => x.NowPlayingItem?.Id === item.Id); } catch { return false; } };
   // Asking for the title itself may be the player, or another plugin. It earns a few more seconds, not a promise.
@@ -46,10 +47,10 @@ export async function launch(c: JellyfinClient, item: Item, fromStart = false): 
   if (!await jellyfinReady(20_000, mine)) return void fail('Jellyfin did not finish loading in this tab.'); if (!mine()) return;
   const order = { ItemIds: [item.Id], PlayCommand: 'PlayNow', StartPositionTicks: fromStart ? 0 : item.UserData?.PlaybackPositionTicks ?? 0 };
   // Straight to the player in this page first. If it does not stir, the long way round through the server, then once more.
-  const app = ownPlayer(); let ok = deliver('Play', order) && await soon(app ? 6000 : 2000); maybe = 0; if (app && !ok && mine() && await elsewhere()) { taken(); return; }
+  const app = ownPlayer(); let ok = deliver('Play', order) && await soon(app ? 6000 : 2000); maybe = 0; if (app && !ok && mine() && await elsewhere()) { gone(); return; }
   if (!ok && mine()) { await askServerToPlay(c, item.Id, order.StartPositionTicks).catch(() => {}); ok = await soon(3000); maybe = 0; }
   if (!ok && mine() && !app) ok = deliver('Play', order) && await soon(1500);
-  if (!mine()) return; if (app && !ok && await elsewhere()) { taken(); return; } if (!ok) return void fail('The player in this tab stopped responding. Trying again reloads the page.');
+  if (!mine()) return; if (app && !ok && await elsewhere()) { gone(); return; } if (!ok) return void fail('The player in this tab stopped responding. Trying again reloads the page.');
   let was = false, stuck = 0, nudged = false, asked = 0;
   while (mine()) {
     await nap(200); if (!mine() || landed === id) return; const v = video(), t = performance.now(), fresh = v && v.currentSrc && v.currentSrc !== now!.before;
@@ -59,7 +60,7 @@ export async function launch(c: JellyfinClient, item: Item, fromStart = false): 
     // The browser's own Back button, before the player has opened.
     if (!was && !onVideo() && location.hash !== from && now!.phase !== 'failed') return cancel();
     if (onVideo()) was = true; else if (was) { if (now!.phase === 'failed') continue; if (bad || v?.error || t - moved < 1500 && !v) fail('Jellyfin closed the player before it started.'); else return cancel(); }
-    if (app && !v && now!.phase === 'asking' && t - heard > 2000 && t - asked > 1500) { asked = t; if (await elsewhere()) return taken(); if (!mine()) return; }
+    if (app && !v && now!.phase === 'asking' && t - heard > 2000 && t - asked > 1500) { asked = t; if (await elsewhere()) return gone(); if (!mine()) return; }
     if (fresh && now!.phase === 'preparing') put({ phase: 'loading' });
     // Ready but standing still: the browser wants a tap first, as iPhones do.
     if (fresh && v.paused && v.readyState >= 3) { stuck ||= t; if (t - stuck > 700 && !nudged) { nudged = true; v.play().catch(e => { if ((e as Error).name === 'NotAllowedError' && mine()) put({ phase: 'tap' }); else nudged = false; }); } } else { stuck = 0; if (now!.phase === 'tap' && v && !v.paused) put({ phase: 'loading' }); }
@@ -68,13 +69,34 @@ export async function launch(c: JellyfinClient, item: Item, fromStart = false): 
   }
 }
 export const tapToPlay = () => { video()?.play().catch(() => {}); };
-let unwanted = false;
+let unwanted = false, tries = 0, code = -1e9, person = -1e9, taken: (() => void) | null = null;
+// The app's own player asks before it opens. A film given up a moment ago is turned away at the door.
+onTaken(() => { if (unwanted) { unwanted = false; setTimeout(stop, 300); return false; } taken?.(); });
+/** The phone's or browser's own Back while a film is starting, or when it did not start: the film goes, and you stay on the page you pressed Play on. */
+export function giveUp() { if (!now) return; const { from } = now; if (!onVideo() && location.hash !== from) history.pushState(null, '', from); cancel(); }
+export function watchBack() {
+  // Jellyfin goes back by itself when something fails. Only a Back that no code asked for is a person's.
+  for (const k of ['back', 'go'] as const) { const real = history[k].bind(history) as (n?: number) => void; history[k] = (n?: number) => { code = performance.now(); if (n === undefined) real(); else real(n); }; }
+  addEventListener('popstate', e => { if (!e.isTrusted || performance.now() - code <= 500) return; person = performance.now(); if (now && landed !== now.id) giveUp(); });
+  addEventListener('pointerdown', () => { person = performance.now(); }, true);
+  // In full screen, a phone spends the first Back on leaving it. We went full screen for the film, so leaving it leaves the film.
+  onUpright(() => { if (now && landed !== now.id) giveUp(); else if (onVideo()) history.back(); });
+}
 const home = (hash: string) => { if (location.hash !== hash) history.replaceState(history.state, '', hash); };
 const stop = () => { deliver('Playstate', { Command: 'Stop' }); };
 /** Gives up on purpose. A film that turns up late is sent away again. */
 export function cancel() {
-  if (!now) return; const old = now.before, from = now.from, failed = now.phase === 'failed'; now = null; listen(null); serve(null); tell(); holdLoads(false); if (onVideo()) { stop(); setTimeout(() => { if (onVideo() && !now) history.back(); }, 350); return; } if (failed) { home(from); setTimeout(() => { if (!now && location.hash === '#/home') home(from); }, 600); }
-  unwanted = true; const t0 = Date.now(), look = () => { if (!unwanted || now || Date.now() - t0 > 25_000) return; const v = video(); if (onVideo() || (v?.currentSrc && v.currentSrc !== old)) { stop(); setTimeout(() => { if (onVideo() && !now) history.back(); }, 350); unwanted = false; return; } setTimeout(look, 200); }; look();
+  if (!now) return; const old = now.before, from = now.from, failed = now.phase === 'failed'; now = null; listen(null); serve(null); tell(); holdLoads(false); if (failed) home(from);
+  // It may turn up at any time in the next seconds, and more than once: Jellyfin does not take the first no while it is still opening the file.
+  const me = ++tries, t0 = performance.now(); let seen = 0, asked = 0, popped = 0; unwanted = true;
+  const look = () => {
+    if (me !== tries || now) return; const t = performance.now(), v = video(), here = onVideo(); if (here || (v?.currentSrc && v.currentSrc !== old)) { seen ||= t; if (t - asked > 300) { asked = t; stop(); }
+      // One step at a time, and none at all when Jellyfin has just taken it: a second would leave the site.
+      if (here && t - seen > 400 && t - popped > 2000 && t - code > 600) { popped = t; history.back(); } }
+    // Jellyfin steps back as well, sometimes one page too many. Unless you have moved on yourself, you stay where you pressed Play.
+    else if (location.hash !== from && t - code < 1000 && person <= t0) home(from);
+    if (t - t0 > 25_000 || (seen && t - Math.max(seen, asked) > 3000)) { unwanted = false; return; } setTimeout(look, 100);
+  }; look();
 }
 const AGAIN = 'dorf.play';
 /** From the failed screen: a clean start, with a fresh page when the player in this one is dead. */

@@ -6,7 +6,7 @@ import { ArrowLeft, Captions, Layers, ListVideo, Lock, LockOpen, Maximize, Minim
 import { clock, episodeCode, images, trickplayAt, type Item } from '@dorf/core';
 import { useClient } from '../lib/session';
 import { paintOf, vars, type Paint } from '../lib/mood';
-import { goSideways, goUpright, isPhone, learnNetwork, nativeClick, nowPlaying, seekTo, setTrack, start, startedAt, videoEl, type Now } from '../lib/player';
+import { goSideways, goUpright, isPhone, leaveFull, learnNetwork, nativeClick, nowPlaying, seekTo, setTrack, start, startedAt, videoEl, type Now } from '../lib/player';
 import { again, arrived, cancel, launching, tapToPlay, useLaunch, type Launch } from '../lib/launch';
 import { isTv, land, setFilmKeys, type Press } from '../lib/remote';
 import { focused } from '../lib/shadow';
@@ -74,7 +74,7 @@ function Controls({ v, now, refresh }: { v: HTMLVideoElement; now: Now; refresh(
   useEffect(() => { if (!v.paused || panel || shown) return setResting(false); const x = setTimeout(() => setResting(true), byTouch() ? 500 : 2200); return () => clearTimeout(x); }, [v.paused, panel, shown]);
   const [art, setArt] = useState(v.paused); useEffect(() => { if (v.paused) return setArt(true); const x = setTimeout(() => setArt(false), 450); return () => clearTimeout(x); }, [v.paused]);
   const show = (icon: ReactNode, side = '') => setFlash({ k: Date.now(), icon, side }), toggle = () => { if (v.paused) { v.play().catch(() => {}); show(<Play fill="currentColor" />); } else { v.pause(); show(<Pause fill="currentColor" />); } }, jump = (d: number) => { seekTo(c, v.currentTime + d, total); show(d < 0 ? <RotateCcw /> : <RotateCw />, d < 0 ? 'left' : 'right'); wake(); };
-  const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (isPhone() && 'requestFullscreen' in html) goSideways(); else if ('requestFullscreen' in html) html.requestFullscreen().catch(() => {}); else (v as unknown as { webkitEnterFullscreen?(): void }).webkitEnterFullscreen?.(); };
+  const fullscreen = () => { if (document.fullscreenElement) leaveFull(); else if (isPhone() && 'requestFullscreen' in html) goSideways(); else if ('requestFullscreen' in html) html.requestFullscreen().catch(() => {}); else (v as unknown as { webkitEnterFullscreen?(): void }).webkitEnterFullscreen?.(); };
   const canFull = document.fullscreenEnabled || 'webkitEnterFullscreen' in v, canPip = document.pictureInPictureEnabled, pip = () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture().catch(() => {}); };
   useEffect(() => { v.classList.toggle('dorf-fill', fill); return () => v.classList.remove('dorf-fill'); }, [fill, v]);
   // Subtitles step up while the controls are showing.

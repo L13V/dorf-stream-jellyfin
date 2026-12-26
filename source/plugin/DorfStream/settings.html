@@ -3,7 +3,7 @@
     <form id="DorfStreamForm">
       <div class="sectionTitleContainer"><h2 class="sectionTitle">Dorf-Stream</h2></div>
       <div class="checkboxContainer checkboxContainer-withDescription"><label><input type="checkbox" is="emby-checkbox" id="dsEnabled"><span>Use the Dorf-Stream interface</span></label><div class="fieldDescription checkboxFieldDescription">Applies to everyone. Off brings back Jellyfin's own look the next time a page is opened.</div></div>
-      <div class="checkboxContainer checkboxContainer-withDescription"><label><input type="checkbox" is="emby-checkbox" id="dsInApps"><span>Also use it inside the Jellyfin phone apps</span></label><div class="fieldDescription checkboxFieldDescription">Not tested yet. Phone browsers always use it.</div></div>
+      <div class="checkboxContainer checkboxContainer-withDescription"><label><input type="checkbox" is="emby-checkbox" id="dsPhoneApps"><span>Also use it inside the Jellyfin phone apps</span></label><div class="fieldDescription checkboxFieldDescription">Phone browsers always use it.</div></div>
       <div class="selectContainer"><select is="emby-select" id="dsPreviewSource" label="Moving previews"><option value="trailers">Trailers only</option><option value="clips">Short clips from your own files, then trailers</option><option value="none">No moving previews</option></select></div>
       <div class="checkboxContainer checkboxContainer-withDescription"><label><input type="checkbox" is="emby-checkbox" id="dsAllowYouTube"><span>Allow trailers from YouTube</span></label><div class="fieldDescription checkboxFieldDescription">The viewer's browser connects to YouTube to play them.</div></div>
       <div class="inputContainer"><input is="emby-input" type="number" id="dsClipsAhead" min="0" max="2000" label="Titles to prepare each night"><div class="fieldDescription">This many of the newest and this many of the best rated, for movies and for shows. Other titles get a clip after someone first looks at them.</div></div>
@@ -17,7 +17,7 @@
   </div></div>
   <script type="text/javascript">
     (function () {
-      var id = '6f0b7c1e-3d0a-4b52-9d0e-9a4f5f6d2c11', page = document.querySelector('#DorfStreamPage'), flags = ['Enabled', 'InApps', 'AllowYouTube'], values = ['PreviewSource', 'ClipsAhead', 'MaxClipStorageMb', 'PopularDays', 'StartLanguage'];
+      var id = '6f0b7c1e-3d0a-4b52-9d0e-9a4f5f6d2c11', page = document.querySelector('#DorfStreamPage'), flags = ['Enabled', 'PhoneApps', 'AllowYouTube'], values = ['PreviewSource', 'ClipsAhead', 'MaxClipStorageMb', 'PopularDays', 'StartLanguage'];
       function el(n) { return page.querySelector('#ds' + n); }
       function stored() { ApiClient.getJSON(ApiClient.getUrl('DorfStream/Clips')).then(function (r) { el('Stored').textContent = r.count + ' clips use ' + r.megabytes + ' MB now.'; }); }
       function seerr() {
