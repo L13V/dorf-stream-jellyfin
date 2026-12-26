@@ -1,11 +1,25 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { NavigationType, Router, type Location, type Navigator, type To } from 'react-router';
 import { isClassic, pageScroll, toHash, toPath } from './host';
 import { useArrival } from './remote';
+import { getPrefs } from './prefs';
 
 const text = (to: To) => typeof to === 'string' ? to : `${to.pathname ?? ''}${to.search ?? ''}`;
 /** The page to show for Jellyfin's current address, or null when Jellyfin should show its own. */
-export function useOurPath() { const read = () => (isClassic() ? null : toPath(location.hash)), [p, set] = useState(read); useEffect(() => { const f = () => set(read()); addEventListener('dorf:address', f); f(); return () => removeEventListener('dorf:address', f); }, []); return p; }
+export function useOurPath() {
+  const read = () => (isClassic() ? null : toPath(location.hash)), [p, set] = useState(read), now = useRef(p); now.current = p;
+  useEffect(() => {
+    let shown = false; const pop = (e: PopStateEvent) => { shown = !!(e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition; }; // a swipe back on a phone has its own motion already
+    const f = () => { const to = read(), from = now.current; if (to === from) return; now.current = to; const page = (x: string | null) => x?.split('?')[0], html = document.documentElement; if (to && page(to) !== page(from) && !shown && getPrefs().previews && (from || html.classList.contains('dorf-film')) && !html.classList.contains('dorf-launch')) dissolve(() => set(to)); else set(to); shown = false; };
+    addEventListener('popstate', pop, true); addEventListener('dorf:address', f); f(); return () => { removeEventListener('popstate', pop, true); removeEventListener('dorf:address', f); };
+  }, []); return p;
+}
+/** One page melts into the next. Without it every change would pass through black. */
+function dissolve(change: () => void) {
+  const d = document as Document & { startViewTransition?(f: () => void): { finished: Promise<void>; ready: Promise<void>; updateCallbackDone: Promise<void> } }, root = document.getElementById('dorf-root'); if (!d.startViewTransition || !root || document.hidden) return change();
+  root.classList.add('swap'); const t = d.startViewTransition(() => flushSync(change)), end = () => setTimeout(() => root.classList.remove('swap'), 60); t.ready.catch(() => {}); t.updateCallbackDone.catch(() => {}); t.finished.then(end, end);
+}
 
 const places = new Map<string, number>();
 export function HashRouter({ path, children }: { path: string; children: ReactNode }) {

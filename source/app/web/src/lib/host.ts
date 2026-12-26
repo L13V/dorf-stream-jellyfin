@@ -18,8 +18,11 @@ const make = (server: string, serverId: string, userId: string, token: string, d
 export function hostClient(): JellyfinClient | null {
   const a = host.ApiClient; const token = a?.accessToken?.(), userId = a?.getCurrentUserId?.();
   if (a && token && userId) { const d = { name: a.appName?.() || 'Jellyfin Web', version: a.appVersion?.() || '0', device: a.deviceName?.() || 'Browser', id: a.deviceId() }; store.set(WHO, JSON.stringify(d)); return make(a.serverAddress(), a.serverId?.() ?? '', userId, token, d); }
-  // Jellyfin itself is still starting. Its saved sign-in is enough to show our pages meanwhile.
-  if (!a) try { const d = JSON.parse(store.get(WHO) || 'null'), all = JSON.parse(store.get('jellyfin_credentials') || '{}').Servers as { Id: string; UserId?: string; AccessToken?: string; DateLastAccessed?: number }[] | undefined, s = all?.filter(x => x.AccessToken && x.UserId).sort((x, y) => (y.DateLastAccessed ?? 0) - (x.DateLastAccessed ?? 0))[0]; if (d && s && all!.length === 1 && store.get('enableAutoLogin') !== 'false' && /^(#\/?|)$|^#\/(home|details|search|movies|tv)/.test(location.hash)) return make(location.origin + location.pathname.replace(/\/web\/.*$/, ''), s.Id, s.UserId!, s.AccessToken!, d); } catch { /* wait for Jellyfin */ }
+  // Jellyfin itself is still starting. Its saved sign-in is enough to show our pages meanwhile. When someone signs out, Jellyfin clears it.
+  try {
+    const all = JSON.parse(store.get('jellyfin_credentials') || '{}').Servers as { Id: string; UserId?: string; AccessToken?: string }[] | undefined, s = all?.length === 1 ? all[0] : undefined; if (!s?.AccessToken || !s.UserId || store.get('enableAutoLogin') === 'false' || !/^(#\/?|)$|^#\/(home|details|search|movies|tv|video)/.test(location.hash)) return null;
+    const id = store.get('_deviceId2'), d = JSON.parse(store.get(WHO) || 'null') ?? (id && { name: 'Jellyfin Web', version: '12', device: 'Browser', id }); if (d) return make(location.origin + location.pathname.replace(/\/web\/.*$/, ''), s.Id, s.UserId, s.AccessToken, d);
+  } catch { /* wait for Jellyfin */ }
   return null;
 }
 /** Jellyfin's live connection to the server, over which "play now" arrives. Seen as it is made, because Jellyfin 12 no longer says whether it is open. */
@@ -33,9 +36,10 @@ export function mendLoader() {
   const Real = window.Blob, start = 'var exports={};var module={exports:exports};function define(f){f()};define.amd=true;';
   window.Blob = new Proxy(Real, { construct(t, a, n) { const first = Array.isArray(a[0]) ? a[0][0] : null; if (typeof first === 'string' && first.startsWith(start)) { const name = /^\(function \w*\(\w*\)\{(\w+)\.exports=/.exec(first.slice(start.length, start.length + 60))?.[1]; if (name && name !== 'module') a = [[`${start}var ${name}=module;${first.slice(start.length)}`, ...(a[0] as BlobPart[]).slice(1)], a[1]]; } return Reflect.construct(t, a, n); } });
 }
-const lineOpen = () => (line ? line.readyState === WebSocket.OPEN : host.ApiClient?.isWebSocketOpen?.() ?? false);
-/** Resolves once Jellyfin can take orders, for someone who presses Play in the first second. Never holds anyone up for long. */
-async function hostReady() { for (let i = 0; i < 80; i++) { if (host.ApiClient?.accessToken?.() && (lineOpen() || i > 50)) return; await new Promise(r => setTimeout(r, 60)); } }
+/** Resolves once Jellyfin can take orders, for someone who presses Play in the first second. */
+export async function jellyfinReady(ms: number, wanted: () => boolean) { const end = performance.now() + ms; while (wanted()) { if (host.ApiClient?.accessToken?.() && (line || (performance.now() > end - ms + 4000 && !!host.ApiClient))) return true; if (performance.now() > end) return false; await new Promise(r => setTimeout(r, 40)); } return false; }
+/** Hands Jellyfin a message as if it had just come from the server. No round trip, and it works even when the connection has died without anyone noticing. */
+export function deliver(MessageType: 'Play' | 'Playstate' | 'GeneralCommand', Data: object): boolean { if (!line) return false; try { line.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ MessageType, Data, MessageId: crypto.randomUUID?.() ?? String(Date.now()) }) })); return true; } catch { return false; } }
 /** Has the server open the film before anyone presses Play: a little of its start and of its end, where the index often is. Wakes sleeping disks. */
 const woken = new Set<string>();
 export function wakeFile(c: JellyfinClient, it: Item | null | undefined) {
@@ -51,16 +55,11 @@ async function sessionId(c: JellyfinClient, again = false) {
   const all = await c.get<{ Id: string; UserId?: string }[]>('/Sessions', { deviceId: c.platform.deviceId }), mine = all.find(s => s.UserId?.replace(/-/g, '') === c.userId.replace(/-/g, '')) ?? all[0];
   if (!mine) throw new Error('no session'); session = { key, id: mine.Id }; return mine.Id;
 }
-/** Does the slow questions before anyone presses Play: which session this is, and how fast the connection is. */
-export function getReady(c: JellyfinClient) { sessionId(c).catch(() => {}); try { Promise.resolve(host.ApiClient?.detectBitrate?.()).catch(() => {}); } catch { /* Jellyfin measures it when needed */ } }
-/** Starts Jellyfin's own player by sending this browser a normal "play now" message, the way remote controls do. */
-export async function playInHost(c: JellyfinClient, it: Item, fromStart = false) {
-  await hostReady();
-  const id = await sessionId(c), ticks = fromStart ? 0 : it.UserData?.PlaybackPositionTicks ?? 0;
-  // Every open tab shares one session and the server picks the tab it heard from last, so speak up first.
-  try { if (line?.readyState === WebSocket.OPEN) line.send('{"MessageType":"KeepAlive"}'); else host.ApiClient?.sendMessage?.('KeepAlive'); await new Promise(r => setTimeout(r, 25)); } catch { /* the message still goes out */ }
-  const go = (s: string) => c.post(`/Sessions/${s}/Playing`, undefined, { playCommand: 'PlayNow', itemIds: it.Id, startPositionTicks: ticks || undefined });
-  try { await go(id); } catch { await go(await sessionId(c, true)); }
+/** The long way: the server is asked to send this browser a "play now" message, the way remote controls do. */
+export async function askServerToPlay(c: JellyfinClient, itemId: string, ticks: number) {
+  try { if (line?.readyState === WebSocket.OPEN) line.send('{"MessageType":"KeepAlive"}'); await new Promise(r => setTimeout(r, 25)); } catch { /* the message still goes out */ }
+  const go = (s: string) => c.post(`/Sessions/${s}/Playing`, undefined, { playCommand: 'PlayNow', itemIds: itemId, startPositionTicks: ticks || undefined });
+  try { await go(await sessionId(c)); } catch { await go(await sessionId(c, true)); }
 }
 
 // ---------- addresses ----------

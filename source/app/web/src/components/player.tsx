@@ -4,7 +4,8 @@ import { ArrowLeft, Captions, Layers, ListVideo, Lock, LockOpen, Maximize, Minim
 import { clock, episodeCode, images, trickplayAt, type Item } from '@dorf/core';
 import { useClient } from '../lib/session';
 import { paintOf, vars, type Paint } from '../lib/mood';
-import { closeOpening, goSideways, goUpright, isPhone, learnNetwork, nativeClick, nowPlaying, seekTo, setTrack, start, startedAt, useOpening, videoEl, type Now } from '../lib/player';
+import { goSideways, goUpright, isPhone, learnNetwork, nativeClick, nowPlaying, seekTo, setTrack, start, startedAt, videoEl, type Now } from '../lib/player';
+import { again, arrived, cancel, launching, tapToPlay, useLaunch, type Launch } from '../lib/launch';
 import { isTv, land, setFilmKeys, type Press } from '../lib/remote';
 import { focused } from '../lib/shadow';
 import { note } from '../lib/timing';
@@ -25,28 +26,40 @@ function useVideo(on: boolean) {
   return v;
 }
 export function Player({ page }: { page: boolean }) {
-  const c = useClient(), opening = useOpening(), v = useVideo(page || !!opening), [now, setNow] = useState<Now | null>(null), [paint, setPaint] = useState<Paint | null>(null), [rolling, setRolling] = useState(false), it = now?.item ?? opening;
+  const c = useClient(), going = useLaunch(), opening = going?.item ?? null, v = useVideo(page || !!opening), [now, setNow] = useState<Now | null>(null), [paint, setPaint] = useState<Paint | null>(null), [rolling, setRolling] = useState(false), it = now?.item ?? opening;
   // Who is playing? Asked again whenever the video gets a new source, for example when the next episode starts by itself.
   const ask = useCallback(() => { nowPlaying(c).then(n => n && setNow(o => (o && o.item.Id === n.item.Id && o.audio === n.audio && o.subtitle === n.subtitle && o.sourceId === n.sourceId && o.method === n.method && JSON.stringify(o.live) === JSON.stringify(n.live) ? o : n))).catch(() => {}); }, [c]);
   // What you clicked is known at once; the server's own report can lag behind.
   useEffect(() => { if (!opening) return; let live = true; c.item(opening.Id).then(item => { const s = item.MediaSources?.[0]; if (live) setNow({ item, sourceId: s?.Id, audio: s?.DefaultAudioStreamIndex, subtitle: s?.DefaultSubtitleStreamIndex ?? -1 }); }).catch(() => {}); return () => { live = false; }; }, [c, opening]);
   useEffect(() => { if (!v) return; const t = setInterval(ask, 6000); return () => clearInterval(t); }, [v, ask]);
   useEffect(() => { if (!v) return; const f = () => { [300, 1500, 4000].forEach(ms => setTimeout(ask, ms)); }; f(); v.addEventListener('loadstart', f); return () => v.removeEventListener('loadstart', f); }, [v, ask]);
-  // The curtain lifts on the first real picture at the right moment, not a tick later.
-  useEffect(() => { if (!v) { setRolling(false); return; } let live = true, base = -1; const lift = () => { if (!live) return; live = false; startedAt.took = startedAt.t ? performance.now() - startedAt.t : 0; startedAt.t = 0; note('film start', startedAt.took, v.currentSrc.startsWith('blob') ? 'converted' : 'direct'); setRolling(true); setTimeout(closeOpening, 500); }, look = () => { if (!live || v.seeking || v.readyState < 3 || v.paused) return; if (base < 0) base = v.currentTime; else if (v.currentTime > base) lift(); }, each = () => { look(); if (live) (v.requestVideoFrameCallback ? v.requestVideoFrameCallback(each) : setTimeout(each, 40)); }; each(); const ev = ['playing', 'seeked', 'timeupdate']; ev.forEach(e => v.addEventListener(e, look)); return () => { live = false; ev.forEach(e => v.removeEventListener(e, look)); }; }, [v]);
+  // The curtain falls with every new film and lifts on its first real picture, not a tick later. The film before it does not count.
+  useEffect(() => { if (!v || going) setRolling(false); if (!v) return; let live = true, base = -1, from = '';
+    const lift = () => { if (!live) return; live = false; arrived(); note('film start', startedAt.took, v.currentSrc.startsWith('blob') ? 'converted' : 'direct'); setRolling(true); };
+    const look = () => { if (!live || v.seeking || v.readyState < 3 || v.paused || (launching() && v.currentSrc === launching()!.before)) return; if (base < 0 || from !== v.currentSrc) { base = v.currentTime; from = v.currentSrc; } else if (v.currentTime > base) lift(); };
+    const each = () => { look(); if (live) ('requestVideoFrameCallback' in v && !v.paused ? v.requestVideoFrameCallback(each) : setTimeout(each, 40)); }; each(); const ev = ['playing', 'seeked', 'timeupdate']; ev.forEach(e => v.addEventListener(e, look)); return () => { live = false; ev.forEach(e => v.removeEventListener(e, look)); }; }, [v, going?.id]);
   useEffect(() => { if (it) paintOf(c, it).then(setPaint); }, [c, it?.Id]); // eslint-disable-line
   useEffect(() => { learnNetwork(c); return goUpright; }, [c]);
   const video = page && !!v;
   return <div className={cx('player', video && rolling && 'rolling')} style={paint ? vars(paint) : undefined}>
-    {(opening || !rolling) && it && <Opening it={it} gone={rolling} onCancel={() => { closeOpening(); if (page) history.back(); }} />}
+    {(opening || !rolling) && it && <Opening it={it} gone={rolling} going={going} />}
     {(opening || !rolling) && !it && <div className="opening"><Spinner big /></div>}
     {video && rolling && now && <Controls v={v} now={now} refresh={ask} />}
   </div>;
 }
 /** The house lights go down: the film's scene fills the screen, its title settles in the middle, and it dissolves into the picture. */
-function Opening({ it, gone, onCancel }: { it: Item; gone: boolean; onCancel(): void }) {
-  const c = useClient(), [slow, setSlow] = useState(false); useEffect(() => { const t = setTimeout(() => setSlow(true), 6000); return () => clearTimeout(t); }, []);
-  return <div className={cx('opening', gone && 'gone')} role="status" aria-label={`Starting ${it.SeriesName ?? it.Name}`}><Img src={images.backdrop(c, it, 1920)} eager /><div className="opening-mid"><TitleArt it={it} />{it.Type === 'Episode' && <p>{episodeCode(it)} · {it.Name}</p>}<span className="thread"><i /></span></div>{slow && !gone && <button className="btn soft" onClick={onCancel}>Cancel</button>}</div>;
+function Opening({ it, gone, going }: { it: Item; gone: boolean; going: Launch | null }) {
+  const c = useClient(), [age, setAge] = useState(0), id = going?.id, phase = going?.phase, box = useRef<HTMLDivElement>(null), failed = phase === 'failed', leave = () => { if (going) cancel(); else history.back(); };
+  useEffect(() => { setAge(0); const t0 = Date.now(), t = setInterval(() => setAge(Math.floor((Date.now() - t0) / 1000)), 500); return () => clearInterval(t); }, [id]);
+  // With a remote or a keyboard the way out is always under your thumb.
+  const slow = age >= 8, choices = !gone && (failed || slow || phase === 'tap'); useEffect(() => { if (choices && (isTv() || failed)) setTimeout(() => land(box.current?.querySelector<HTMLElement>('.opening-do .btn')), 60); }, [choices, failed]);
+  useEffect(() => { if (gone) return; const f = (e: KeyboardEvent) => { if (/^(Escape|GoBack|BrowserBack|XF86Back)$/.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); leave(); } }; addEventListener('keydown', f, true); return () => removeEventListener('keydown', f, true); }); // eslint-disable-line
+  const says = phase === 'tap' ? '' : going?.converting && phase !== 'asking' ? 'Your server is converting this title. The first seconds take the longest.' : phase === 'asking' ? 'Waking up the player' : phase === 'preparing' ? 'Your server is opening the file' : 'Loading the picture';
+  return <div ref={box} className={cx('opening', gone && 'gone', failed && 'failed')} role="status" aria-label={failed ? `${it.SeriesName ?? it.Name} did not start` : `Starting ${it.SeriesName ?? it.Name}`}><Img src={images.backdrop(c, it, 1920)} eager /><button className="ctl-b opening-back" aria-label="Back" onClick={leave}><ArrowLeft size={25} /></button>
+    <div className="opening-mid"><TitleArt it={it} />{it.Type === 'Episode' && <p>{episodeCode(it)} · {it.Name}</p>}
+      {failed ? <div className="opening-why"><b>This did not start</b><p>{going!.why}</p></div> : phase === 'tap' ? <button className="opening-tap" aria-label="Play" onClick={tapToPlay}><Play size={44} fill="currentColor" /></button> : <span className="thread"><i /></span>}
+      {phase === 'tap' && <p className="opening-says">Ready. Tap to start.</p>}{!failed && phase !== 'tap' && <p className={cx('opening-says', age >= 3 && 'on')}>{says}</p>}
+      {choices && phase !== 'tap' && <div className="opening-do">{(failed || age >= 14) && <button className="btn primary" onClick={() => again()}><RotateCcw size={20} />Try again</button>}{(failed || going?.converting) && !/this tab|cannot be reached|not allowed/.test(going?.why ?? '') && <button className="btn soft" onClick={() => again(true)}><SlidersHorizontal size={20} />Try lighter quality</button>}<button className="btn soft" onClick={leave}>Back</button></div>}</div></div>;
 }
 function Controls({ v, now, refresh }: { v: HTMLVideoElement; now: Now; refresh(): void }) {
   const c = useClient(), it = now.item, source = it.MediaSources?.find(s => s.Id === now.sourceId) ?? it.MediaSources?.[0], total = (source?.RunTimeTicks ?? it.RunTimeTicks ?? 0) / 1e7 || v.duration || 1, t = v.currentTime;

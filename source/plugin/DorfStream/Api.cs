@@ -5,6 +5,7 @@ using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Querying;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -26,8 +27,12 @@ public static class WebFiles
 
 [ApiController]
 [Route("DorfStream")]
-public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, Popularity popularity, ClipMaker clips, FrameMaker frames) : ControllerBase
+public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, Popularity popularity, ClipMaker clips, FrameMaker frames, MediaBrowser.Common.Configuration.IConfigurationManager config, MediaBrowser.Controller.Drawing.IImageProcessor images) : ControllerBase
 {
+    private static readonly object DoorLock = new();
+    private static object[] _door = [];
+    private static DateTime _doorAt = DateTime.MinValue;
+
     private Guid Me => Guid.TryParse(User.FindFirst("Jellyfin-UserId")?.Value, out var id) ? id : Guid.Empty;
 
     [HttpGet("web/{**path}")]
@@ -37,6 +42,26 @@ public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, 
         if (WebFiles.Open(path) is not { } file) return NotFound();
         Response.Headers.CacheControl = Request.Query.ContainsKey("v") || path.StartsWith("assets/", StringComparison.Ordinal) ? "public, max-age=31536000, immutable" : "public, max-age=3600";
         return File(file, WebFiles.TypeOf(path));
+    }
+
+    /// <summary>Artwork for the sign-in page: picture numbers only, no names, and only where the admin already shows library pictures there (Jellyfin's splash screen).</summary>
+    [HttpGet("Door")]
+    [AllowAnonymous]
+    public ActionResult Door()
+    {
+        if (config.GetConfiguration("branding") is not MediaBrowser.Model.Branding.BrandingOptions { SplashscreenEnabled: true }) return Ok(Array.Empty<object>());
+        Response.Headers.CacheControl = "public, max-age=1800";
+        lock (DoorLock)
+        {
+            if (DateTime.UtcNow - _doorAt > TimeSpan.FromHours(1))
+            {
+                _door = library.GetItemList(new InternalItemsQuery { IncludeItemTypes = [BaseItemKind.Movie, BaseItemKind.Series], Recursive = true, IsVirtualItem = false, ImageTypes = [ImageType.Backdrop], OrderBy = [(ItemSortBy.CommunityRating, SortOrder.Descending)], Limit = 60 })
+                    .Where(x => x.InheritedParentalRatingValue is null or <= 17).OrderBy(_ => Random.Shared.Next()).Take(5).Select(x => (object)new { id = x.Id.ToString("N"), tag = images.GetImageCacheTag(x, x.GetImageInfo(ImageType.Backdrop, 0)) }).ToArray();
+                _doorAt = DateTime.UtcNow;
+            }
+
+            return Ok(_door);
+        }
     }
 
     [HttpGet("Info")]

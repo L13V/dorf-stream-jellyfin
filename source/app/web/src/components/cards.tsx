@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Info, Play, X } from 'lucide-react';
 import { episodeCode, images, minutesLeft, type Item } from '@dorf/core';
 import { useClient } from '../lib/session';
+import { fetchSoon } from '../lib/queue';
 import { titleHref, useItem, useItemActions, useUpNext } from '../lib/data';
 import { glow, paintOf, usePaint, vars } from '../lib/mood';
 import { getPrefs, usePrefs } from '../lib/prefs';
@@ -41,7 +42,7 @@ const pos = { x: 0, y: 0 }; addEventListener('mousemove', e => { pos.x = e.clien
 /** Fetches what a card will show before it is asked for, as soon as its row comes near the screen. */
 function useReady(items: Item[] | undefined, ref: React.RefObject<HTMLElement | null>, trailers = false) {
   const c = useClient();
-  useEffect(() => { const el = ref.current; if (!el || !items?.length || !mouse()) return; const o = new IntersectionObserver(([e]) => { if (!e.isIntersecting) return; o.disconnect(); if (trailers && getPrefs().previews) warmUp(items.find(i => i.RemoteTrailers?.length) ?? items[0]); items.slice(0, 14).forEach((it, n) => setTimeout(() => { const b = images.backdrop(c, it, 800), l = images.logo(c, it, 900); if (b) new Image().src = b; if (l) markOf(l); paintOf(c, it); }, n * 35)); }, { rootMargin: '300px' }); o.observe(el); return () => o.disconnect(); }, [items, c, ref]);
+  useEffect(() => { const el = ref.current; if (!el || !items?.length || !mouse()) return; const o = new IntersectionObserver(([e]) => { if (!e.isIntersecting) return; o.disconnect(); if (trailers && getPrefs().previews) warmUp(items.find(i => i.RemoteTrailers?.length) ?? items[0]); items.slice(0, 7).forEach((it, n) => setTimeout(() => { if (!el.isConnected) return; fetchSoon(images.backdrop(c, it, 800)); const l = images.logo(c, it, 900); if (l) markOf(l); paintOf(c, it); }, 1400 + n * 90)); }, { rootMargin: '300px' }); o.observe(el); return () => o.disconnect(); }, [items, c, ref]);
 }
 /** Opens cards one at a time: a short rest on the first, quicker once you are moving along the row, and it stays open until you leave. */
 function useOpener(start: string | null = null) {

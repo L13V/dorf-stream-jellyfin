@@ -1,0 +1,83 @@
+// From pressing Play to the first picture. Follows every step, tries again by itself, and always ends in a film or a plain explanation, never in nothing.
+import { useSyncExternalStore } from 'react';
+import type { Item, JellyfinClient } from '@dorf/core';
+import { askServerToPlay, deliver, jellyfinReady } from './host';
+import { listen } from './wire';
+import { holdLoads } from './queue';
+import { aim, serve } from './head';
+
+export type Phase = 'asking' | 'preparing' | 'loading' | 'tap' | 'failed';
+export interface Launch { id: number; item: Item; fromStart: boolean; phase: Phase; why: string; converting: boolean; /** The address of whatever was playing before, so the old film is not taken for the new one. */ before: string; /** The page Play was pressed on. */ from: string }
+let now: Launch | null = null, count = 0, landed = 0, client: JellyfinClient | null = null; const subs = new Set<() => void>(), tell = () => { document.documentElement.classList.toggle('dorf-launch', !!now); subs.forEach(f => f()); };
+const put = (x: Partial<Launch>) => { if (now) { now = { ...now, ...x }; tell(); } };
+export const useLaunch = () => useSyncExternalStore(f => (subs.add(f), () => { subs.delete(f); }), () => now);
+export const launching = () => now;
+export const startedAt = { t: 0, took: 0 };
+const video = () => document.querySelector<HTMLVideoElement>('video.htmlvideoplayer'), onVideo = () => /^#\/video/.test(location.hash);
+const nap = (ms: number) => new Promise(r => setTimeout(r, ms));
+/** The picture is moving: the loading screen has done its work. */
+export const arrived = () => { if (!now) return; const me = now.id; landed = me; serve(null); startedAt.took = startedAt.t ? performance.now() - startedAt.t : 0; startedAt.t = 0; listen(null); setTimeout(() => { if (now?.id === me) { now = null; tell(); } holdLoads(false); }, 500); };
+
+const SAYS: Record<string, string> = { NotAllowed: 'Your account is not allowed to play this.', NoCompatibleStream: 'This browser cannot play any version of this file.', RateLimitExceeded: 'Too many people are watching right now. Try again in a little while.' };
+/** Jellyfin explains trouble in a window behind our loading screen. Its words are read and the window is closed. */
+const read = new WeakSet<Element>(); // closing one also goes a page back, so never twice
+function message(): string { for (const d of document.querySelectorAll<HTMLElement>('.dialogContainer .dialog')) { if (read.has(d) || d.classList.contains('hide') || d.classList.contains('actionSheet') || !d.getClientRects().length) continue; read.add(d); const text = (d.querySelector<HTMLElement>('.text, .formDialogContent') ?? d).innerText.trim().split('\n')[0].slice(0, 160); d.querySelector<HTMLElement>('button.btnOption, .formDialogFooterItem, button')?.click(); if (text) return text; } return ''; }
+
+export async function launch(c: JellyfinClient, item: Item, fromStart = false): Promise<void> {
+  const from = location.hash, id = ++count, mine = () => now?.id === id; client = c; unwanted = false; startedAt.t = performance.now(); startedAt.took = 0;
+  now = { id, item, fromStart, phase: 'asking', why: '', converting: false, before: video()?.currentSrc ?? '', from: from.startsWith('#/video') ? now?.from ?? '#/home' : from }; tell(); holdLoads(true); serve(item.Id);
+  const fail = (why: string) => { if (mine() && now!.phase !== 'failed') put({ phase: 'failed', why }); };
+  let heard = 0, maybe = 0, bad = 0, moved = performance.now();
+  listen(w => {
+    if (!mine() || w.kind === 'test') return; if (w.kind === 'item') { maybe ||= performance.now(); return; } if (!heard) heard = performance.now();
+    if (w.kind === 'info' && w.stage === 'sent') { moved = performance.now(); if (now!.phase === 'asking') put({ phase: 'preparing' }); }
+    if (w.kind === 'info' && w.stage === 'ok') { moved = performance.now(); if (w.body?.ErrorCode) fail(SAYS[w.body.ErrorCode] ?? 'The server cannot play this title.'); else { aim(c, w.body, fromStart ? 0 : item.UserData?.PlaybackPositionTicks ?? 0); put({ converting: !!w.body?.MediaSources?.[0]?.TranscodingUrl && !w.body.MediaSources[0].SupportsDirectPlay, phase: now!.phase === 'failed' ? 'preparing' : now!.phase }); } }
+    if (w.kind === 'info' && w.stage === 'bad') fail(w.status === 401 || w.status === 403 ? SAYS.NotAllowed : w.status ? `The server had a problem with this file (error ${w.status}).` : 'The server cannot be reached.');
+    if (w.kind === 'stream' && w.stage === 'ok') { moved = performance.now(); bad = 0; if (now!.phase === 'preparing') put({ phase: 'loading' }); }
+    if (w.kind === 'stream' && w.stage === 'bad' && ++bad >= 3) fail('The server could not convert this title for your browser.');
+  });
+  // Asking for the title itself may be the player, or another plugin. It earns a few more seconds, not a promise.
+  const soon = async (ms: number) => { const end = performance.now() + ms; while (mine() && !heard && performance.now() < (maybe ? Math.max(end, maybe + 3000) : end)) await nap(30); return heard > 0; };
+  if (!await jellyfinReady(20_000, mine)) return void fail('Jellyfin did not finish loading in this tab.'); if (!mine()) return;
+  const order = { ItemIds: [item.Id], PlayCommand: 'PlayNow', StartPositionTicks: fromStart ? 0 : item.UserData?.PlaybackPositionTicks ?? 0 };
+  // Straight to the player in this page first. If it does not stir, the long way round through the server, then once more.
+  let ok = deliver('Play', order) && await soon(2000); maybe = 0;
+  if (!ok && mine()) { await askServerToPlay(c, item.Id, order.StartPositionTicks).catch(() => {}); ok = await soon(3000); maybe = 0; }
+  if (!ok && mine()) ok = deliver('Play', order) && await soon(1500);
+  if (!mine()) return; if (!ok) return void fail('The player in this tab stopped responding. Trying again reloads the page.');
+  let was = false, stuck = 0, nudged = false;
+  while (mine()) {
+    await nap(200); if (!mine() || landed === id) return; const v = video(), t = performance.now(), fresh = v && v.currentSrc && v.currentSrc !== now!.before;
+    // Jellyfin rearranges the browser's history when something fails. You stay on the page you came from.
+    if (now!.phase === 'failed' && !onVideo()) home(now!.from);
+    const words = message(); if (words && now!.phase !== 'failed') { fail(words); continue; }
+    // The browser's own Back button, before the player has opened.
+    if (!was && !onVideo() && location.hash !== from && now!.phase !== 'failed') return cancel();
+    if (onVideo()) was = true; else if (was) { if (now!.phase === 'failed') continue; if (bad || v?.error || t - moved < 1500 && !v) fail('Jellyfin closed the player before it started.'); else return cancel(); }
+    if (fresh && now!.phase === 'preparing') put({ phase: 'loading' });
+    // Ready but standing still: the browser wants a tap first, as iPhones do.
+    if (fresh && v.paused && v.readyState >= 3) { stuck ||= t; if (t - stuck > 700 && !nudged) { nudged = true; v.play().catch(e => { if ((e as Error).name === 'NotAllowedError' && mine()) put({ phase: 'tap' }); else nudged = false; }); } } else { stuck = 0; if (now!.phase === 'tap' && v && !v.paused) put({ phase: 'loading' }); }
+    if (now!.phase === 'asking' && t - heard > 15_000) fail('The player in this tab stopped responding. Trying again reloads the page.');
+    if (now!.phase !== 'failed' && now!.phase !== 'tap' && t - moved > 60_000) fail('Nothing has arrived from the server for a whole minute.');
+  }
+}
+export const tapToPlay = () => { video()?.play().catch(() => {}); };
+let unwanted = false;
+const home = (hash: string) => { if (location.hash !== hash) history.replaceState(history.state, '', hash); };
+const stop = () => { deliver('Playstate', { Command: 'Stop' }); };
+/** Gives up on purpose. A film that turns up late is sent away again. */
+export function cancel() {
+  if (!now) return; const old = now.before, from = now.from, failed = now.phase === 'failed'; now = null; listen(null); serve(null); tell(); holdLoads(false); if (onVideo()) { stop(); setTimeout(() => { if (onVideo() && !now) history.back(); }, 350); return; } if (failed) { home(from); setTimeout(() => { if (!now && location.hash === '#/home') home(from); }, 600); }
+  unwanted = true; const t0 = Date.now(), look = () => { if (!unwanted || now || Date.now() - t0 > 25_000) return; const v = video(); if (onVideo() || (v?.currentSrc && v.currentSrc !== old)) { stop(); setTimeout(() => { if (onVideo() && !now) history.back(); }, 350); unwanted = false; return; } setTimeout(look, 200); }; look();
+}
+const AGAIN = 'dorf.play';
+/** From the failed screen: a clean start, with a fresh page when the player in this one is dead. */
+export async function again(lower = false) {
+  if (!now || !client) return; const { item, fromStart, why } = now, c = client; if (lower) for (const k of ['true', 'false']) { localStorage.setItem(`enableautobitratebitrate-Video-${k}`, 'false'); localStorage.setItem(`maxbitrate-Video-${k}`, '4000000'); }
+  if (/this tab/.test(why)) { sessionStorage.setItem(AGAIN, JSON.stringify({ id: item.Id, fromStart, at: Date.now() })); location.reload(); return; }
+  stop(); put({ phase: 'asking', why: '' }); await nap(500); if (onVideo()) { history.back(); await nap(500); } launch(c, item, fromStart);
+}
+/** After such a reload: carry on with the same film. */
+export function carryOn(c: JellyfinClient) { try { const s = JSON.parse(sessionStorage.getItem(AGAIN) || 'null') as { id: string; fromStart: boolean; at: number } | null; sessionStorage.removeItem(AGAIN); if (s && Date.now() - s.at < 60_000) c.item(s.id).then(it => { if (!now) launch(c, it, s.fromStart); }).catch(() => {}); } catch { /* nothing to carry on with */ } }
+/** A film never plays on behind our pages: whatever got it there, it is stopped. */
+export function watchStrays() { let seen = 0; setInterval(() => { const v = video(); if (now || onVideo() || !v || !v.currentSrc || document.pictureInPictureElement || !document.documentElement.classList.contains('dorf-on')) { seen = 0; return; } if (++seen >= 3) { seen = 0; stop(); } }, 500); }

@@ -1,18 +1,17 @@
 // Drives Jellyfin's own player from our controls. The video, conversion, subtitles, progress saving and plugins stay Jellyfin's.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import type { Item, JellyfinClient, MediaSource } from '@dorf/core';
-import { isClassic, playInHost } from './host';
+import { deliver, isClassic } from './host';
+import { launch, startedAt, useLaunch } from './launch';
 
 export const videoEl = () => document.querySelector<HTMLVideoElement>('video.htmlvideoplayer');
 const native = (sel: string) => document.querySelector<HTMLElement>(`#videoOsdPage:not(.hide) ${sel}, .videoOsdBottom ${sel}`);
 export const nativeClick = (sel: string) => { const b = native(sel); if (!b || b.classList.contains('hide')) return false; b.click(); return true; };
 
 /** What was just asked to play, so the opening can show it before any video exists. */
-let opening: Item | null = null; const subs = new Set<() => void>(), tell = () => subs.forEach(f => f());
-export const useOpening = () => useSyncExternalStore(f => (subs.add(f), () => { subs.delete(f); }), () => opening);
-export const closeOpening = () => { if (opening) { opening = null; tell(); } };
-export const startedAt = { t: 0, took: 0 };
-export async function start(c: JellyfinClient, it: Item, fromStart = false) { startedAt.t = performance.now(); startedAt.took = 0; opening = it; tell(); goSideways(); try { await playInHost(c, it, fromStart); setTimeout(() => { if (opening === it && !videoEl()) closeOpening(); }, 20_000); } catch (e) { closeOpening(); throw e; } }
+export const useOpening = () => useLaunch()?.item ?? null;
+export { startedAt };
+export async function start(c: JellyfinClient, it: Item, fromStart = false) { goSideways(); await launch(c, it, fromStart); }
 
 export const onVideoPage = () => /^#\/video/.test(location.hash) && !isClassic();
 export function useVideoPage() { const [on, set] = useState(onVideoPage); useEffect(() => { const f = () => set(onVideoPage()); addEventListener('dorf:address', f); return () => removeEventListener('dorf:address', f); }, []); return on; }
@@ -23,9 +22,9 @@ const mine = async (c: JellyfinClient) => { const l = await c.get<Sess[]>('/Sess
 /** The title in this window, read from the video's own address when it shows one, so another open tab cannot mislead us. */
 const idInSrc = () => /\/videos\/([0-9a-f-]{32,36})\//i.exec(videoEl()?.currentSrc ?? '')?.[1]?.replace(/-/g, '');
 export async function nowPlaying(c: JellyfinClient): Promise<Now | null> { const s = await mine(c), here = idInSrc(); if (here && s?.NowPlayingItem?.Id.replace(/-/g, '') !== here) { const item = await c.item(here); return { item, sourceId: item.MediaSources?.[0]?.Id, audio: item.MediaSources?.[0]?.DefaultAudioStreamIndex, subtitle: item.MediaSources?.[0]?.DefaultSubtitleStreamIndex ?? -1 }; } if (!s?.NowPlayingItem) return null; const p = s.PlayState ?? {}; return { item: await c.item(s.NowPlayingItem.Id), sourceId: p.MediaSourceId, audio: p.AudioStreamIndex, subtitle: p.SubtitleStreamIndex ?? -1, method: p.PlayMethod, live: s.TranscodingInfo && p.PlayMethod !== 'DirectPlay' ? { video: s.TranscodingInfo.IsVideoDirect, audio: s.TranscodingInfo.IsAudioDirect, height: s.TranscodingInfo.Height, reasons: typeof s.TranscodingInfo.TranscodeReasons === 'string' ? s.TranscodingInfo.TranscodeReasons.split(/,\s*/) : s.TranscodingInfo.TranscodeReasons } : undefined }; }
-export async function setTrack(c: JellyfinClient, kind: 'Audio' | 'Subtitle', index: number) { const s = await mine(c); if (s) await c.post(`/Sessions/${s.Id}/Command`, { Name: `Set${kind}StreamIndex`, Arguments: { Index: String(index) } }); }
+export async function setTrack(c: JellyfinClient, kind: 'Audio' | 'Subtitle', index: number) { if (deliver('GeneralCommand', { Name: `Set${kind}StreamIndex`, Arguments: { Index: String(index) } })) return; const s = await mine(c); if (s) await c.post(`/Sessions/${s.Id}/Command`, { Name: `Set${kind}StreamIndex`, Arguments: { Index: String(index) } }); }
 /** Moves to a moment. Files and full-length streams jump at once; anything else goes through Jellyfin. */
-export async function seekTo(c: JellyfinClient, t: number, total: number) { const v = videoEl(); if (!v) return; t = Math.max(0, Math.min(total - 0.5, t)); if (Number.isFinite(v.duration) && Math.abs(v.duration - total) < Math.max(4, total * 0.03)) { v.currentTime = t; return; } const s = await mine(c); if (s) await c.post(`/Sessions/${s.Id}/Playing/Seek`, undefined, { seekPositionTicks: Math.round(t * 1e7) }); }
+export async function seekTo(c: JellyfinClient, t: number, total: number) { const v = videoEl(); if (!v) return; t = Math.max(0, Math.min(total - 0.5, t)); if (Number.isFinite(v.duration) && Math.abs(v.duration - total) < Math.max(4, total * 0.03)) { v.currentTime = t; return; } if (deliver('Playstate', { Command: 'Seek', SeekPositionTicks: Math.round(t * 1e7) })) return; const s = await mine(c); if (s) await c.post(`/Sessions/${s.Id}/Playing/Seek`, undefined, { seekPositionTicks: Math.round(t * 1e7) }); }
 
 const KNOWN = /btn(Record|PreviousTrack|PreviousChapter|Rewind|Pause|FastForward|NextChapter|NextTrack|UserRating|Subtitles|Audio|VideoOsdSettings|AirPlay|Pip|Fullscreen|Cast)|buttonMute/;
 /** Buttons other plugins added to Jellyfin's player bar. They are offered in our menu and pressed on their behalf. */

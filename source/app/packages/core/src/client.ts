@@ -60,7 +60,9 @@ export class JellyfinClient {
   // ---------- library ----------
   views() { return this.get<Page>('/UserViews', { userId: this.userId }).then(r => r.Items); }
   items(params: Params, signal?: AbortSignal) { return this.get<Page>('/Items', { userId: this.userId, recursive: true, fields: CARD_FIELDS, imageTypeLimit: 1, enableImageTypes: 'Primary,Backdrop,Logo,Thumb', ...params }, signal); }
-  item(id: string) { return this.get<Item>(`/Items/${id}`, { userId: this.userId, fields: DETAIL_FIELDS }); }
+  /** Told about every title loaded in full. */
+  onItem?: (it: Item) => void;
+  item(id: string) { return this.get<Item>(`/Items/${id}`, { userId: this.userId, fields: DETAIL_FIELDS }).then(it => { this.onItem?.(it); return it; }); }
   /** Jellyfin 12 can answer with only one or two, so a short list is filled with well rated titles that share a genre. */
   async similar(id: string, limit = 18): Promise<Item[]> {
     const near = (await this.get<Page>(`/Items/${id}/Similar`, { userId: this.userId, limit, fields: CARD_FIELDS })).Items; if (near.length >= Math.min(limit, 8)) return near;

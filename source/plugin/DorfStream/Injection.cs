@@ -33,6 +33,11 @@ public class PageFilter(ILogger<PageFilter> log) : IStartupFilter
         next(app);
     };
 
+    // The very first screen: our own colours and name instead of Jellyfin's logo. It never outstays 15 seconds, and is not shown where our interface stays away.
+    private const string Boot = """
+        <meta name="color-scheme" content="dark"><style>html.dorf-boot,html.dorf-boot body{background:#0f0e18!important}html.dorf-boot body>:not(#dorf-root):not(#dorf-boot){visibility:hidden!important}#dorf-boot{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;background:#0f0e18}html:not(.dorf-boot) #dorf-boot{display:none}#dorf-boot img{width:min(300px,56vw);opacity:0;animation:dorf-in .5s .25s ease forwards}#dorf-boot i{position:absolute;top:calc(50% + 54px);width:min(200px,40vw);height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#8b7cf6,transparent) no-repeat 0/45% #ffffff1f;opacity:0;animation:dorf-in .5s .9s ease forwards,dorf-go 1.3s linear infinite}@keyframes dorf-in{to{opacity:1}}@keyframes dorf-go{from{background-position:-90% 0}to{background-position:190% 0}}</style><script>window.__dorf={apps:__APPS__};(function(h,u){try{if(sessionStorage.getItem('dorf.classic')==='chosen'||(window.NativeShell&&!window.__dorf.apps&&/Android|iPhone|iPad|Mobile|JellyfinMediaPlayer|QtWebEngine/i.test(u))||/^#\/(dashboard|mypreferences|wizard)/.test(location.hash))return}catch(e){}h.classList.add('dorf-boot');setTimeout(function(){h.classList.remove('dorf-boot')},15000);document.addEventListener('DOMContentLoaded',function(){});new MutationObserver(function(m,o){if(!document.body)return;o.disconnect();if(!h.classList.contains('dorf-boot'))return;var d=document.createElement('div');d.id='dorf-boot';d.innerHTML='<img alt="Dorf-Stream" src="../DorfStream/web/wordmark.png"><i></i>';document.body.appendChild(d)}).observe(h,{childList:true,subtree:true})})(document.documentElement,navigator.userAgent)</script>
+        """;
+
     private static bool IsPage(HttpRequest r) => HttpMethods.IsGet(r.Method) && r.Path.Value is { } p && (p.EndsWith("/web/", StringComparison.OrdinalIgnoreCase) || p.EndsWith("/web/index.html", StringComparison.OrdinalIgnoreCase));
 
     private async Task Handle(HttpContext ctx, RequestDelegate next)
@@ -56,7 +61,7 @@ public class PageFilter(ILogger<PageFilter> log) : IStartupFilter
             at = at < 0 ? -1 : html.IndexOf('>', at) + 1;
             if (at > 0)
             {
-                var tag = $"<script>window.__dorf={{apps:{(s.InApps ? "true" : "false")}}}</script><script defer src=\"../DorfStream/web/dorf.js?v={WebFiles.Stamp}\"></script>";
+                var tag = Boot.Replace("__APPS__", s.InApps ? "true" : "false", StringComparison.Ordinal) + $"<script defer fetchpriority=\"high\" src=\"../DorfStream/web/dorf.js?v={WebFiles.Stamp}\" onerror=\"document.documentElement.classList.remove('dorf-boot')\"></script>";
                 bytes = Encoding.UTF8.GetBytes(html.Insert(at, tag));
                 ctx.Response.Headers.Remove("ETag");
                 ctx.Response.Headers.Remove("Last-Modified");

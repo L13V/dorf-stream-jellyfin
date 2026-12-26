@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.6.0.0",
+        "changelog": "Starting a film is rebuilt: faster, recovers by itself, and says what is wrong instead of quitting. The site opens in a fraction of the time, with no Jellyfin logo first. New sign-in page with single sign-on, Quick Connect and passwords. Pages melt into each other.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.6.0.0.zip",
+        "checksum": "1e19a6692e2b35c1e69b0c393cdb0494",
+        "timestamp": "2026-12-26T10:17:46Z"
+      },
+      {
         "version": "0.5.0.0",
         "changelog": "New pause screen with cover, title and description. Scrolling a menu in the player no longer changes the volume. For Jellyfin 12 only from now on.",
         "targetAbi": "12.0.0.0",
