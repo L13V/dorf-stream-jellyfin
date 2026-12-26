@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "6f0b7c1e-3d0a-4b52-9d0e-9a4f5f6d2c11",
+    "name": "Dorf-Stream",
+    "description": "A new interface for Jellyfin's web app, with previews and a most-watched Top 10.",
+    "overview": "A new interface for the Jellyfin web app.",
+    "owner": "Dorf-Stream",
+    "category": "General",
+    "versions": [
+      {
+        "version": "0.1.0.0",
+        "changelog": "First version",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.1.0.0.zip",
+        "checksum": "2158c763aeabdb7bdd083feafa51267c",
+        "timestamp": "2026-12-26T05:58:10Z"
+      }
+    ]
+  }
+]

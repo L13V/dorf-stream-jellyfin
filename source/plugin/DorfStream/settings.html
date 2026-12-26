@@ -1,0 +1,26 @@
+<div id="DorfStreamPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+  <div data-role="content"><div class="content-primary">
+    <form id="DorfStreamForm">
+      <div class="sectionTitleContainer"><h2 class="sectionTitle">Dorf-Stream</h2></div>
+      <div class="checkboxContainer checkboxContainer-withDescription"><label><input type="checkbox" is="emby-checkbox" id="dsEnabled"><span>Use the Dorf-Stream interface</span></label><div class="fieldDescription checkboxFieldDescription">Applies to everyone. Off brings back Jellyfin's own look the next time a page is opened.</div></div>
+      <div class="checkboxContainer checkboxContainer-withDescription"><label><input type="checkbox" is="emby-checkbox" id="dsInApps"><span>Also use it inside the Jellyfin phone apps</span></label><div class="fieldDescription checkboxFieldDescription">Not tested yet. Phone browsers always use it.</div></div>
+      <div class="selectContainer"><select is="emby-select" id="dsPreviewSource" label="Moving previews"><option value="clips">Short clips from your own files, then trailers</option><option value="trailers">Trailers only</option><option value="none">No moving previews</option></select></div>
+      <div class="checkboxContainer checkboxContainer-withDescription"><label><input type="checkbox" is="emby-checkbox" id="dsAllowYouTube"><span>Allow trailers from YouTube</span></label><div class="fieldDescription checkboxFieldDescription">The viewer's browser connects to YouTube to play them.</div></div>
+      <div class="inputContainer"><input is="emby-input" type="number" id="dsClipsAhead" min="0" max="2000" label="Titles to prepare each night"><div class="fieldDescription">This many of the newest and this many of the best rated, for movies and for shows. Other titles get a clip after someone first looks at them.</div></div>
+      <div class="inputContainer"><input is="emby-input" type="number" id="dsMaxClipStorageMb" min="100" max="200000" label="Most space for clips, in MB"><div class="fieldDescription" id="dsStored"></div></div>
+      <div class="inputContainer"><input is="emby-input" type="number" id="dsPopularDays" min="1" max="3650" label="Days the Top 10 looks back"></div>
+      <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+      <button is="emby-button" type="button" id="dsClear" class="raised block"><span>Delete all clips</span></button>
+    </form>
+  </div></div>
+  <script type="text/javascript">
+    (function () {
+      var id = '6f0b7c1e-3d0a-4b52-9d0e-9a4f5f6d2c11', page = document.querySelector('#DorfStreamPage'), flags = ['Enabled', 'InApps', 'AllowYouTube'], values = ['PreviewSource', 'ClipsAhead', 'MaxClipStorageMb', 'PopularDays'];
+      function el(n) { return page.querySelector('#ds' + n); }
+      function stored() { ApiClient.getJSON(ApiClient.getUrl('DorfStream/Clips')).then(function (r) { el('Stored').textContent = r.count + ' clips use ' + r.megabytes + ' MB now.'; }); }
+      page.addEventListener('pageshow', function () { Dashboard.showLoadingMsg(); ApiClient.getPluginConfiguration(id).then(function (c) { flags.forEach(function (n) { el(n).checked = c[n]; }); values.forEach(function (n) { el(n).value = c[n]; }); stored(); Dashboard.hideLoadingMsg(); }); });
+      page.querySelector('#DorfStreamForm').addEventListener('submit', function (e) { e.preventDefault(); Dashboard.showLoadingMsg(); ApiClient.getPluginConfiguration(id).then(function (c) { flags.forEach(function (n) { c[n] = el(n).checked; }); values.forEach(function (n) { c[n] = n === 'PreviewSource' ? el(n).value : parseInt(el(n).value, 10); }); ApiClient.updatePluginConfiguration(id, c).then(Dashboard.processPluginConfigurationUpdateResult); }); return false; });
+      el('Clear').addEventListener('click', function () { Dashboard.confirm('Delete all preview clips? They are made again over time.', 'Delete clips', function (ok) { if (ok) ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('DorfStream/Clips') }).then(stored); }); });
+    })();
+  </script>
+</div>

@@ -1,0 +1,86 @@
+// The bridge to the Jellyfin page this app lives in. Everything that touches Jellyfin's own page is in this file.
+import { JellyfinClient, type Item, type Platform } from '@dorf/core';
+
+interface HostApi { accessToken(): string | null; getCurrentUserId(): string | null; serverAddress(): string; deviceId(): string; deviceName(): string; appVersion(): string; appName(): string; serverId?(): string; sendMessage?(name: string, data?: unknown): void; isWebSocketOpen?(): boolean; detectBitrate?(): Promise<number> }
+interface Host { ApiClient?: HostApi; Dashboard?: { logout?(): void } }
+const host = window as unknown as Host;
+
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+  remove: (k: string) => { try { localStorage.removeItem(k); } catch { /* private mode */ } },
+};
+export const deviceStore = store;
+
+const WHO = 'dorf.host';
+const make = (server: string, serverId: string, userId: string, token: string, d: { name: string; version: string; device: string; id: string }) => { const platform: Platform = { formFactor: 'web', clientName: d.name, clientVersion: d.version, deviceName: d.device, deviceId: d.id, store, deviceProfile: () => ({}) }; return new JellyfinClient(platform, server, { server, serverId, userId, userName: '', token }); };
+/** A client that borrows Jellyfin's own sign-in, or null while nobody is signed in. */
+export function hostClient(): JellyfinClient | null {
+  const a = host.ApiClient; const token = a?.accessToken?.(), userId = a?.getCurrentUserId?.();
+  if (a && token && userId) { const d = { name: a.appName?.() || 'Jellyfin Web', version: a.appVersion?.() || '0', device: a.deviceName?.() || 'Browser', id: a.deviceId() }; store.set(WHO, JSON.stringify(d)); return make(a.serverAddress(), a.serverId?.() ?? '', userId, token, d); }
+  // Jellyfin itself is still starting. Its saved sign-in is enough to show our pages meanwhile.
+  if (!a) try { const d = JSON.parse(store.get(WHO) || 'null'), all = JSON.parse(store.get('jellyfin_credentials') || '{}').Servers as { Id: string; UserId?: string; AccessToken?: string; DateLastAccessed?: number }[] | undefined, s = all?.filter(x => x.AccessToken && x.UserId).sort((x, y) => (y.DateLastAccessed ?? 0) - (x.DateLastAccessed ?? 0))[0]; if (d && s && all!.length === 1 && store.get('enableAutoLogin') !== 'false' && /^(#\/?|)$|^#\/(home|details|search|movies|tv)/.test(location.hash)) return make(location.origin + location.pathname.replace(/\/web\/.*$/, ''), s.Id, s.UserId!, s.AccessToken!, d); } catch { /* wait for Jellyfin */ }
+  return null;
+}
+/** Resolves once Jellyfin can take orders, for someone who presses Play in the first second. */
+async function hostReady() { for (let i = 0; i < 150; i++) { if (host.ApiClient?.accessToken?.() && (host.ApiClient.isWebSocketOpen?.() ?? true)) return; await new Promise(r => setTimeout(r, 80)); } }
+export const signOut = () => { if (host.Dashboard?.logout) host.Dashboard.logout(); else location.hash = '#/mypreferencesmenu'; };
+
+let session: { key: string; id: string } | null = null;
+async function sessionId(c: JellyfinClient, again = false) {
+  const key = c.userId + c.platform.deviceId; if (!again && session?.key === key) return session.id;
+  const all = await c.get<{ Id: string; UserId?: string }[]>('/Sessions', { deviceId: c.platform.deviceId }), mine = all.find(s => s.UserId?.replace(/-/g, '') === c.userId.replace(/-/g, '')) ?? all[0];
+  if (!mine) throw new Error('no session'); session = { key, id: mine.Id }; return mine.Id;
+}
+/** Does the slow questions before anyone presses Play: which session this is, and how fast the connection is. */
+export function getReady(c: JellyfinClient) { sessionId(c).catch(() => {}); try { Promise.resolve(host.ApiClient?.detectBitrate?.()).catch(() => {}); } catch { /* Jellyfin measures it when needed */ } }
+/** Starts Jellyfin's own player by sending this browser a normal "play now" message, the way remote controls do. */
+export async function playInHost(c: JellyfinClient, it: Item, fromStart = false) {
+  await hostReady();
+  const id = await sessionId(c), ticks = fromStart ? 0 : it.UserData?.PlaybackPositionTicks ?? 0;
+  // Every open tab shares one session and the server picks the tab it heard from last, so speak up first.
+  try { host.ApiClient?.sendMessage?.('KeepAlive'); await new Promise(r => setTimeout(r, 25)); } catch { /* the message still goes out */ }
+  const go = (s: string) => c.post(`/Sessions/${s}/Playing`, undefined, { playCommand: 'PlayNow', itemIds: it.Id, startPositionTicks: ticks || undefined });
+  try { await go(id); } catch { await go(await sessionId(c, true)); }
+}
+
+// ---------- addresses ----------
+// Every page of ours is a real Jellyfin address, so the back button, bookmarks and shared links keep working.
+export function toHash(path: string): string {
+  const [p, q = ''] = path.split('?'), title = /^\/title\/([\w-]+)$/.exec(p) ?? /^\/person\/([\w-]+)$/.exec(p) ?? /^\/collection\/([\w-]+)$/.exec(p);
+  if (p === '/') return '#/home';
+  if (title) return `#/details?id=${title[1]}${q ? '&' + q : ''}`;
+  return `#/home?ds=${encodeURIComponent(path)}`;
+}
+export function toPath(hash: string): string | null {
+  const [p, q = ''] = hash.replace(/^#/, '').split('?'), s = new URLSearchParams(q), page = p.replace(/^!?\/?/, '/').replace(/\.html$/, '').replace(/^\/index$/, '/home');
+  if (page === '/') return '/';
+  if (page === '/home') { const ds = s.get('ds'); return ds?.startsWith('/') ? ds : s.get('tab') === '1' ? '/mylist' : '/'; }
+  if (page === '/details') { const id = s.get('id'), season = s.get('season'); return id ? `/title/${id}${season ? '?season=' + season : ''}` : null; }
+  if (page === '/search') return `/search${s.get('query') ? '?q=' + encodeURIComponent(s.get('query')!) : ''}`;
+  if (page === '/movies') return '/movies'; if (page === '/tv') return '/shows';
+  return null;
+}
+const OFF = 'dorf.classic';
+let stepped = false; // stepping aside after a crash lasts until the next reload; only choosing the classic look is remembered
+export const stepAside = () => { stepped = true; dispatchEvent(new Event('dorf:address')); };
+export const isClassic = () => { try { return stepped || sessionStorage.getItem(OFF) === 'chosen'; } catch { return stepped; } };
+/** Our page changes are kept from Jellyfin, which would otherwise load every page a second time out of sight. This lets it catch up when it is about to be shown. */
+export const syncHost = () => dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+/** While ours is showing, pictures for Jellyfin's hidden page are not fetched. Ours are recognised by their quality setting. */
+export function holdPictures() { const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!; Object.defineProperty(HTMLImageElement.prototype, 'src', { ...d, set(this: HTMLImageElement, v: string) { if (/dorf-(on|player)/.test(document.documentElement.className) && /\/Items\/[^/]+\/Images\//.test(v) && !/quality=8[68]\b|format=Svg/.test(v)) return; d.set!.call(this, v); } });
+  // Nor a full-size still behind the film while it is trying to start; our opening screen covers that moment.
+  const p = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, 'poster')!; Object.defineProperty(HTMLVideoElement.prototype, 'poster', { ...p, set(this: HTMLVideoElement, v: string) { if (!document.documentElement.classList.contains('dorf-player')) p.set!.call(this, v); } }); const attr = Element.prototype.setAttribute; HTMLVideoElement.prototype.setAttribute = function (k: string, v: string) { if (k !== 'poster' || !document.documentElement.classList.contains('dorf-player')) attr.call(this, k, v); }; }
+export function setClassic(on: boolean) { stepped = false; try { if (on) sessionStorage.setItem(OFF, 'chosen'); else sessionStorage.removeItem(OFF); } catch { /* ignore */ } dispatchEvent(new Event('dorf:address')); }
+
+const scroller = window.scrollTo.bind(window) as (x: number, y: number) => void;
+/** The only way our pages move the window. */
+export const pageScroll = (y: number) => scroller(0, y);
+/** Jellyfin's own page keeps running out of sight and likes to scroll the window to the top. Not while ours is showing. */
+export function holdScroll() { const real = window.scrollTo; window.scrollTo = function (this: Window, ...a: unknown[]) { if (!document.documentElement.classList.contains('dorf-on')) (real as (...x: unknown[]) => void).apply(window, a); } as typeof window.scrollTo; }
+
+/** Jellyfin moves between pages without telling anyone; this makes every move visible. */
+export function watchAddress() {
+  for (const k of ['pushState', 'replaceState'] as const) { const real = history[k]; history[k] = function (this: History, ...a: Parameters<typeof real>) { const r = real.apply(this, a); queueMicrotask(() => dispatchEvent(new Event('dorf:address'))); return r; }; }
+  for (const e of ['hashchange', 'popstate']) addEventListener(e, () => dispatchEvent(new Event('dorf:address')));
+}

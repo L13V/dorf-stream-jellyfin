@@ -1,0 +1,82 @@
+import type { Platform } from './platform';
+import type { Companion, Item, Page, Segment, ServerInfo, User, UserConfig } from './types';
+
+export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
+export interface Session { server: string; serverId: string; userId: string; userName: string; token: string }
+type Params = Record<string, string | number | boolean | undefined | null | string[]>;
+
+export const CARD_FIELDS = 'Overview,Genres,PrimaryImageAspectRatio,ChildCount,RecursiveItemCount,DateCreated,ProviderIds,RemoteTrailers,LocalTrailerCount';
+export const DETAIL_FIELDS = CARD_FIELDS + ',People,Studios,Taglines,Chapters,Trickplay,MediaSources,MediaStreams,Tags,ExternalUrls,CanDownload,Status,EndDate';
+
+/** Talks to one Jellyfin server as one user. No page code, so any app can use it. */
+export class JellyfinClient {
+  companion: Companion | null = null;
+  constructor(public platform: Platform, public server: string, public session: Session | null = null) { this.server = server.replace(/\/+$/, ''); }
+
+  // ---------- plumbing ----------
+  get userId() { return this.session?.userId ?? ''; }
+  authHeader() {
+    const p = this.platform, v = (s: string) => encodeURIComponent(s);
+    return `MediaBrowser Client="${v(p.clientName)}", Device="${v(p.deviceName)}", DeviceId="${v(p.deviceId)}", Version="${v(p.clientVersion)}"` + (this.session ? `, Token="${v(this.session.token)}"` : '');
+  }
+  url(path: string, params: Params = {}) {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') q.set(k, Array.isArray(v) ? v.join(',') : String(v));
+    const s = q.toString();
+    return this.server + path + (s ? (path.includes('?') ? '&' : '?') + s : '');
+  }
+  async request<T>(method: string, path: string, params: Params = {}, body?: unknown, signal?: AbortSignal): Promise<T> {
+    const headers: Record<string, string> = { Authorization: this.authHeader(), Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (path.startsWith('/JellyfinEnhanced')) headers['X-Jellyfin-User-Id'] = this.userId;
+    const res = await fetch(this.url(path, params), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
+    if (!res.ok) throw new ApiError(res.status, (await res.text().catch(() => '')).slice(0, 300) || res.statusText);
+    const text = await res.text();
+    return (text && (res.headers.get('content-type') || '').includes('json') ? JSON.parse(text) : text || undefined) as T;
+  }
+  get<T>(path: string, params?: Params, signal?: AbortSignal) { return this.request<T>('GET', path, params, undefined, signal); }
+  post<T>(path: string, body?: unknown, params?: Params) { return this.request<T>('POST', path, params, body); }
+  del<T>(path: string, params?: Params) { return this.request<T>('DELETE', path, params); }
+
+  // ---------- server and sign-in ----------
+  info() { return this.get<ServerInfo>('/System/Info/Public'); }
+  publicUsers() { return this.get<User[]>('/Users/Public'); }
+  me() { return this.get<User>('/Users/Me'); }
+  private accept(r: { User: User; AccessToken: string; ServerId: string }) {
+    this.session = { server: this.server, serverId: r.ServerId, userId: r.User.Id, userName: r.User.Name, token: r.AccessToken };
+    return r.User;
+  }
+  async signIn(name: string, password: string) { this.session = null; return this.accept(await this.post('/Users/AuthenticateByName', { Username: name, Pw: password })); }
+  quickConnectEnabled() { return this.get<boolean>('/QuickConnect/Enabled').catch(() => false); }
+  quickConnectStart() { return this.post<{ Code: string; Secret: string }>('/QuickConnect/Initiate'); }
+  quickConnectState(secret: string) { return this.get<{ Authenticated: boolean }>('/QuickConnect/Connect', { secret }); }
+  async quickConnectFinish(secret: string) { return this.accept(await this.post('/Users/AuthenticateWithQuickConnect', { Secret: secret })); }
+  approveQuickConnect(code: string) { return this.post<boolean>('/QuickConnect/Authorize', undefined, { code, userId: this.userId }); }
+  async signOut() { try { await this.post('/Sessions/Logout'); } finally { this.session = null; } }
+  saveConfig(config: UserConfig) { return this.post('/Users/Configuration', config, { userId: this.userId }); }
+  changePassword(current: string, next: string) { return this.post('/Users/Password', { CurrentPw: current, NewPw: next }, { userId: this.userId }); }
+  async loadCompanion() { try { const c = await this.get<Companion>('/DorfStream/Info'); this.companion = c && typeof c === 'object' ? c : null; } catch { this.companion = null; } return this.companion; }
+
+  // ---------- library ----------
+  views() { return this.get<Page>('/UserViews', { userId: this.userId }).then(r => r.Items); }
+  items(params: Params, signal?: AbortSignal) { return this.get<Page>('/Items', { userId: this.userId, recursive: true, fields: CARD_FIELDS, imageTypeLimit: 1, enableImageTypes: 'Primary,Backdrop,Logo,Thumb', ...params }, signal); }
+  item(id: string) { return this.get<Item>(`/Items/${id}`, { userId: this.userId, fields: DETAIL_FIELDS }); }
+  similar(id: string, limit = 18) { return this.get<Page>(`/Items/${id}/Similar`, { userId: this.userId, limit, fields: CARD_FIELDS }).then(r => r.Items); }
+  resume(limit = 20) { return this.get<Page>('/UserItems/Resume', { userId: this.userId, limit, mediaTypes: 'Video', fields: CARD_FIELDS, enableImageTypes: 'Primary,Backdrop,Logo,Thumb' }).then(r => r.Items); }
+  nextUp(limit = 20, seriesId?: string) { return this.get<Page>('/Shows/NextUp', { userId: this.userId, limit, seriesId, enableResumable: false, fields: CARD_FIELDS + ',MediaSources', enableImageTypes: 'Primary,Backdrop,Logo,Thumb' }).then(r => r.Items); }
+  latest(parentId: string, limit = 20) { return this.get<Item[]>('/Items/Latest', { userId: this.userId, parentId, limit, fields: CARD_FIELDS, enableImageTypes: 'Primary,Backdrop,Logo,Thumb' }); }
+  seasons(seriesId: string) { return this.get<Page>(`/Shows/${seriesId}/Seasons`, { userId: this.userId, fields: CARD_FIELDS }).then(r => r.Items); }
+  episodes(seriesId: string, params: Params = {}) { return this.get<Page>(`/Shows/${seriesId}/Episodes`, { userId: this.userId, fields: CARD_FIELDS + ',Trickplay,MediaSources', ...params }).then(r => r.Items); }
+  genres(params: Params = {}) { return this.get<Page>('/Genres', { userId: this.userId, sortBy: 'SortName', ...params }).then(r => r.Items); }
+  filters(params: Params) { return this.get<{ Genres: string[]; OfficialRatings: string[]; Years: number[]; Tags: string[] }>('/Items/Filters', { userId: this.userId, ...params }); }
+  extras(id: string) { return this.get<Item[]>(`/Items/${id}/SpecialFeatures`, { userId: this.userId }); }
+  localTrailers(id: string) { return this.get<Item[]>(`/Items/${id}/LocalTrailers`, { userId: this.userId }); }
+  people(searchTerm: string, limit = 12) { return this.get<Page>('/Persons', { userId: this.userId, searchTerm, limit }).then(r => r.Items); }
+  setFavorite(id: string, on: boolean) { return this.request('' + (on ? 'POST' : 'DELETE'), `/UserFavoriteItems/${id}`, { userId: this.userId }); }
+  setPlayed(id: string, on: boolean) { return this.request('' + (on ? 'POST' : 'DELETE'), `/UserPlayedItems/${id}`, { userId: this.userId }); }
+  clearProgress(id: string) { return this.post(`/UserItems/${id}/UserData`, { PlaybackPositionTicks: 0 }, { userId: this.userId }); }
+  segments(id: string) { return this.get<{ Items: Segment[] }>(`/MediaSegments/${id}`).then(r => r.Items ?? []).catch(() => [] as Segment[]); }
+  /** Most watched on this server. Needs the companion plugin. */
+  popular(type: 'Movie' | 'Series', limit = 10) { return this.get<Item[]>('/DorfStream/Popular', { type, limit, userId: this.userId }); }
+  downloadUrl(id: string) { return this.url(`/Items/${id}/Download`, { ApiKey: this.session?.token }); }
+}
