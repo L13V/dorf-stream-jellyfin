@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.8.1.0",
+        "changelog": "A shorter profile menu: the switches for animations and TV mode are only under Settings now.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.8.1.0.zip",
+        "checksum": "d8d6ec43353186661433c75aa93b496b",
+        "timestamp": "2026-12-26T20:25:32Z"
+      },
+      {
         "version": "0.8.0.0",
         "changelog": "Phone apps: Back closes the film again, and films in the app's own player start without an error behind them. English is the starting language for sound and subtitles, ahead of a file's default tracks (changeable in the plugin settings). Accounts that sign in through LDAP or single sign-on are no longer offered a password change.",
         "targetAbi": "12.0.0.0",
