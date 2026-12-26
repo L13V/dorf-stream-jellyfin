@@ -2,7 +2,7 @@
 export type ImageType = 'Primary' | 'Backdrop' | 'Logo' | 'Thumb' | 'Banner';
 export interface UserData { PlaybackPositionTicks: number; PlayCount: number; IsFavorite: boolean; Played: boolean; PlayedPercentage?: number; UnplayedItemCount?: number; LastPlayedDate?: string }
 export interface Person { Id: string; Name: string; Role?: string; Type: string; PrimaryImageTag?: string }
-export interface Chapter { StartPositionTicks: number; Name: string }
+export interface Chapter { StartPositionTicks: number; Name: string; ImageTag?: string }
 export interface MediaStream { Index: number; Type: 'Video' | 'Audio' | 'Subtitle' | string; Codec?: string; Language?: string; Title?: string; DisplayTitle?: string; IsDefault?: boolean; IsForced?: boolean; IsExternal?: boolean; IsTextSubtitleStream?: boolean; IsHearingImpaired?: boolean; Width?: number; Height?: number; BitRate?: number; Channels?: number; ChannelLayout?: string; VideoRange?: string; VideoRangeType?: string; Profile?: string; RealFrameRate?: number; DeliveryMethod?: string; DeliveryUrl?: string }
 export interface MediaSource { Id: string; Name?: string; Container?: string; Size?: number; Bitrate?: number; RunTimeTicks?: number; MediaStreams?: MediaStream[]; SupportsDirectPlay?: boolean; SupportsDirectStream?: boolean; SupportsTranscoding?: boolean; TranscodingUrl?: string; TranscodingSubProtocol?: string; DefaultAudioStreamIndex?: number; DefaultSubtitleStreamIndex?: number; ETag?: string; LiveStreamId?: string }
 export interface TrickplayInfo { Width: number; Height: number; TileWidth: number; TileHeight: number; ThumbnailCount: number; Interval: number; Bandwidth?: number }

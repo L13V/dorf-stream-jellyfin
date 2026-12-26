@@ -15,6 +15,7 @@ public class Registrator : IPluginServiceRegistrator
     {
         services.AddTransient<IStartupFilter, PageFilter>();
         services.AddSingleton<ClipMaker>();
+        services.AddSingleton<FrameMaker>();
         services.AddSingleton<Popularity>();
         services.AddHostedService(p => p.GetRequiredService<ClipMaker>());
     }

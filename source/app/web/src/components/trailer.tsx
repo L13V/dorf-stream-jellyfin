@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Item } from '@dorf/core';
 import { useCompanion } from '../lib/data';
+import { useOpening, useVideoPage } from '../lib/player';
 import { useClient } from '../lib/session';
 import { overlay } from '../lib/shadow';
 import { cx } from './ui';
@@ -53,7 +54,10 @@ export function warmUp(it: Item) { if (!canMove || pool.has('card')) return; con
  * A trailer file in the library comes first, then a short clip the plugin cut from the film itself,
  * then the trailers its metadata lists, one after another until one plays.
  */
-export function LiveTrailer({ it, sound, active = true, big, onPlay, onEnd, onTime }: { it: Item; sound: boolean; active?: boolean; big?: boolean; onPlay?(on: boolean): void; onEnd?(): void; onTime?(part: number): void }) {
+type Live = { it: Item; sound: boolean; active?: boolean; big?: boolean; onPlay?(on: boolean): void; onEnd?(): void; onTime?(part: number): void };
+/** Nothing plays behind a film: pressing Play ends every trailer, picture and sound, at once. */
+export function LiveTrailer(p: Live) { const film = useVideoPage(), opening = useOpening(); return film || opening ? null : <Trailing {...p} />; }
+function Trailing({ it, sound, active = true, big, onPlay, onEnd, onTime }: Live) {
   const c = useClient(), plugin = useCompanion(), local = useQuery({ queryKey: ['local-trailers', it.Id], enabled: !!it.LocalTrailerCount, staleTime: Infinity, queryFn: () => c.localTrailers(it.Id) }), [step, setStep] = useState(0), [on, setOn] = useState(false);
   useEffect(() => { onPlay?.(on); }, [on]); // eslint-disable-line
   if (it.LocalTrailerCount && local.isPending) return null;

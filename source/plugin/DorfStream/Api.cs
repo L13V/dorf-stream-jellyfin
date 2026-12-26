@@ -26,7 +26,7 @@ public static class WebFiles
 
 [ApiController]
 [Route("DorfStream")]
-public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, Popularity popularity, ClipMaker clips) : ControllerBase
+public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, Popularity popularity, ClipMaker clips, FrameMaker frames) : ControllerBase
 {
     private Guid Me => Guid.TryParse(User.FindFirst("Jellyfin-UserId")?.Value, out var id) ? id : Guid.Empty;
 
@@ -58,6 +58,17 @@ public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, 
         return NotFound();
     }
 
+    /// <summary>The picture at a chapter's start, for films Jellyfin has no chapter pictures of.</summary>
+    [HttpGet("Chapter/{id}/{second}")]
+    [Authorize]
+    public async Task<ActionResult> Chapter(Guid id, int second)
+    {
+        if (users.GetUserById(Me) is not { } user || library.GetItemById<BaseItem>(id, user) is not Video video) return NotFound();
+        if (await frames.Get(video, second, HttpContext.RequestAborted).ConfigureAwait(false) is not { } file) return NotFound();
+        Response.Headers.CacheControl = "private, max-age=2592000";
+        return PhysicalFile(file, "image/jpeg");
+    }
+
     [HttpGet("Popular")]
     [Authorize]
     public ActionResult Popular([FromQuery] string type = "Movie", [FromQuery] int limit = 10)
@@ -79,5 +90,5 @@ public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, 
 
     [HttpDelete("Clips")]
     [Authorize(Policy = "RequiresElevation")]
-    public ActionResult ClearClips() { ClipMaker.Clear(); return NoContent(); }
+    public ActionResult ClearClips() { ClipMaker.Clear(); FrameMaker.Clear(); return NoContent(); }
 }

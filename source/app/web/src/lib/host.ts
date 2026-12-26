@@ -22,8 +22,27 @@ export function hostClient(): JellyfinClient | null {
   if (!a) try { const d = JSON.parse(store.get(WHO) || 'null'), all = JSON.parse(store.get('jellyfin_credentials') || '{}').Servers as { Id: string; UserId?: string; AccessToken?: string; DateLastAccessed?: number }[] | undefined, s = all?.filter(x => x.AccessToken && x.UserId).sort((x, y) => (y.DateLastAccessed ?? 0) - (x.DateLastAccessed ?? 0))[0]; if (d && s && all!.length === 1 && store.get('enableAutoLogin') !== 'false' && /^(#\/?|)$|^#\/(home|details|search|movies|tv)/.test(location.hash)) return make(location.origin + location.pathname.replace(/\/web\/.*$/, ''), s.Id, s.UserId!, s.AccessToken!, d); } catch { /* wait for Jellyfin */ }
   return null;
 }
-/** Resolves once Jellyfin can take orders, for someone who presses Play in the first second. */
-async function hostReady() { for (let i = 0; i < 150; i++) { if (host.ApiClient?.accessToken?.() && (host.ApiClient.isWebSocketOpen?.() ?? true)) return; await new Promise(r => setTimeout(r, 80)); } }
+/** Jellyfin's live connection to the server, over which "play now" arrives. Seen as it is made, because Jellyfin 12 no longer says whether it is open. */
+let line: WebSocket | null = null;
+export function watchLine() { const Real = window.WebSocket; window.WebSocket = new Proxy(Real, { construct(t, a, n) { const s = Reflect.construct(t, a, n) as WebSocket; if (/\/socket\?/i.test(String(a[0]))) { line = s; } return s; } }); }
+/**
+ * Jellyfin 12.4 packs its video loader (hls.js) so that the helper it runs in the background refers to a name that only exists on the page ("e is not defined").
+ * The helper dies, and the first piece of every converted film is downloaded a second time. This gives the helper that name. If a later version is packed properly, nothing matches and nothing changes.
+ */
+export function mendLoader() {
+  const Real = window.Blob, start = 'var exports={};var module={exports:exports};function define(f){f()};define.amd=true;';
+  window.Blob = new Proxy(Real, { construct(t, a, n) { const first = Array.isArray(a[0]) ? a[0][0] : null; if (typeof first === 'string' && first.startsWith(start)) { const name = /^\(function \w*\(\w*\)\{(\w+)\.exports=/.exec(first.slice(start.length, start.length + 60))?.[1]; if (name && name !== 'module') a = [[`${start}var ${name}=module;${first.slice(start.length)}`, ...(a[0] as BlobPart[]).slice(1)], a[1]]; } return Reflect.construct(t, a, n); } });
+}
+const lineOpen = () => (line ? line.readyState === WebSocket.OPEN : host.ApiClient?.isWebSocketOpen?.() ?? false);
+/** Resolves once Jellyfin can take orders, for someone who presses Play in the first second. Never holds anyone up for long. */
+async function hostReady() { for (let i = 0; i < 80; i++) { if (host.ApiClient?.accessToken?.() && (lineOpen() || i > 50)) return; await new Promise(r => setTimeout(r, 60)); } }
+/** Has the server open the film before anyone presses Play: a little of its start and of its end, where the index often is. Wakes sleeping disks. */
+const woken = new Set<string>();
+export function wakeFile(c: JellyfinClient, it: Item | null | undefined) {
+  if (!it || woken.has(it.Id) || (it.Type !== 'Movie' && it.Type !== 'Episode') || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return; woken.add(it.Id);
+  const url = c.url(`/Videos/${it.Id}/stream`, { static: true, mediaSourceId: it.MediaSources?.[0]?.Id, ApiKey: c.session?.token });
+  for (const Range of ['bytes=0-262143', 'bytes=-524288']) fetch(url, { headers: { Range }, priority: 'low' } as RequestInit).then(async r => { if (r.status === 206) await r.arrayBuffer(); else await r.body?.cancel(); }).catch(() => {});
+}
 export const signOut = () => { if (host.Dashboard?.logout) host.Dashboard.logout(); else location.hash = '#/mypreferencesmenu'; };
 
 let session: { key: string; id: string } | null = null;
@@ -39,7 +58,7 @@ export async function playInHost(c: JellyfinClient, it: Item, fromStart = false)
   await hostReady();
   const id = await sessionId(c), ticks = fromStart ? 0 : it.UserData?.PlaybackPositionTicks ?? 0;
   // Every open tab shares one session and the server picks the tab it heard from last, so speak up first.
-  try { host.ApiClient?.sendMessage?.('KeepAlive'); await new Promise(r => setTimeout(r, 25)); } catch { /* the message still goes out */ }
+  try { if (line?.readyState === WebSocket.OPEN) line.send('{"MessageType":"KeepAlive"}'); else host.ApiClient?.sendMessage?.('KeepAlive'); await new Promise(r => setTimeout(r, 25)); } catch { /* the message still goes out */ }
   const go = (s: string) => c.post(`/Sessions/${s}/Playing`, undefined, { playCommand: 'PlayNow', itemIds: it.Id, startPositionTicks: ticks || undefined });
   try { await go(id); } catch { await go(await sessionId(c, true)); }
 }

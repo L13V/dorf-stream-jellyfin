@@ -6,7 +6,7 @@ import { bytes, images, minutesLeft, qualityBadges, runtime, type Item } from '@
 import { useClient } from '../lib/session';
 import { titleHref, useItem, useUpNext } from '../lib/data';
 import { Row, Scroller } from '../components/cards';
-import { syncHost } from '../lib/host';
+import { syncHost, wakeFile } from '../lib/host';
 import { usePageMood } from '../lib/mood';
 import { Library } from './browse';
 import { BigPicture, FavoriteButton, MetaLine, PlayButton, ProgressBar, TitleArt, usePlay, WatchedButton } from '../components/media';
@@ -39,6 +39,7 @@ export function Title() {
 function Unsupported() { useEffect(() => { document.documentElement.classList.remove('dorf-on'); syncHost(); return () => { document.documentElement.classList.add('dorf-on'); }; }, []); return null; }
 function Top({ it }: { it: Item }) {
   const c = useClient(), play = usePlay(), next = useUpNext(it).data, target = it.Type === 'Series' ? next : it, [trailer, setTrailer] = useState(false), left = target ? minutesLeft(target) : 0;
+  useEffect(() => { const t = setTimeout(() => wakeFile(c, target), 350); return () => clearTimeout(t); }, [c, target?.Id]); // eslint-disable-line
   const directors = (it.People ?? []).filter(x => x.Type === 'Director').slice(0, 2), stars = (it.People ?? []).filter(x => x.Type === 'Actor').slice(0, 3), url = it.RemoteTrailers?.[0]?.Url;
   return <section className="hero top"><div className="hero-art"><BigPicture it={it} /><div className="hero-shade" /></div>
     <div className="hero-text"><TitleArt it={it} width={900} as="h1" />{it.Taglines?.[0] && <p className="tagline">{it.Taglines[0]}</p>}<MetaLine it={it} ends={it.Type !== 'Series'} />

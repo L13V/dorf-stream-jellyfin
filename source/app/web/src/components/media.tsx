@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Eye, EyeOff, Play, Plus, Star, Volume2, VolumeX } from 'lucide-react';
 import { episodeCode, images, minutesLeft, progress, qualityBadges, runtime, years, type Item, type JellyfinClient } from '@dorf/core';
 import { useClient } from '../lib/session';
+import { wakeFile } from '../lib/host';
 import { useItemActions } from '../lib/data';
 import { setPrefs, usePrefs } from '../lib/prefs';
 import { start } from '../lib/player';
@@ -52,8 +53,8 @@ export function usePlay() { const c = useClient(); return (it: Item, fromStart =
 
 /** Play or carry on. The button itself fills to where you stopped. */
 export function PlayButton({ it, target, small }: { it: Item; target: Item | null | undefined; small?: boolean }) {
-  const play = usePlay(), done = target ? progress(target) : 0, left = target ? minutesLeft(target) : 0, going = done > 0.5 && done < 98;
-  return <button className={cx('btn accent', small && 'small', going && 'going')} disabled={!target} onClick={() => target && play(target)}>{going && <i style={{ width: `${done}%` }} />}<Play size={small ? 18 : 22} fill="currentColor" /><span>{going ? 'Resume' : 'Play'}{it.Type === 'Series' && target && ` ${episodeCode(target)}`}{going && !small && <small>{left}m left</small>}</span></button>;
+  const c = useClient(), play = usePlay(), wake = () => wakeFile(c, target), done = target ? progress(target) : 0, left = target ? minutesLeft(target) : 0, going = done > 0.5 && done < 98;
+  return <button className={cx('btn accent', small && 'small', going && 'going')} disabled={!target} onPointerEnter={wake} onFocus={wake} onClick={() => target && play(target)}>{going && <i style={{ width: `${done}%` }} />}<Play size={small ? 18 : 22} fill="currentColor" /><span>{going ? 'Resume' : 'Play'}{it.Type === 'Series' && target && ` ${episodeCode(target)}`}{going && !small && <small>{left}m left</small>}</span></button>;
 }
 export function SoundButton() { const p = usePrefs(); return <button className="round" aria-label={p.previewSound ? 'Mute preview' : 'Unmute preview'} onClick={() => setPrefs({ previewSound: !p.previewSound })}>{p.previewSound ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>; }
 export function FavoriteButton({ it, label }: { it: Item; label?: boolean }) { const a = useItemActions(), on = !!it.UserData?.IsFavorite; return <button className={label ? 'btn soft' : 'round'} aria-pressed={on} aria-label={on ? 'Remove from My List' : 'Add to My List'} title={on ? 'Remove from My List' : 'Add to My List'} onClick={e => { e.stopPropagation(); a.toggleFavorite(it); }}>{on ? <Check size={20} /> : <Plus size={20} />}{label && 'My List'}</button>; }

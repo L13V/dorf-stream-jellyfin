@@ -8,6 +8,22 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.4.0.1",
+        "changelog": "Films start much faster on Jellyfin 12. New player: chapters with pictures, a proper quality menu, a complete phone layout. Trailers stop as soon as you press Play.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.4.0.1.zip",
+        "checksum": "ed36373d8f03c4202206c0286f868d58",
+        "timestamp": "2026-12-26T08:09:27Z"
+      },
+      {
+        "version": "0.4.0.0",
+        "changelog": "Films start much faster on Jellyfin 12. New player: chapters with pictures, a proper quality menu, a complete phone layout. Trailers stop as soon as you press Play.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.4.0.0.zip",
+        "checksum": "0839922a70a74826a023a6770df3fb46",
+        "timestamp": "2026-12-26T08:09:27Z"
+      },
+      {
         "version": "0.3.0.1",
         "changelog": "Works on Jellyfin 12. Trailers are the default for moving previews. More suggestions when the server finds few similar titles.",
         "targetAbi": "12.0.0.0",
