@@ -10,7 +10,7 @@ import { EpisodeCard, Grid, LazyRow, Scroller, Section } from '../components/car
 import { genreHue } from '../components/genres';
 import { usePageMood } from '../lib/mood';
 import { Empty, Img } from '../components/ui';
-import { SeerrCard } from './requests';
+import { SeerrCard } from '../components/seerr';
 import { useGenres } from './home';
 
 export function Search() {
@@ -22,7 +22,7 @@ export function Search() {
   const titles = useQuery({ queryKey: ['s', term], queryFn: ({ signal }) => c.items({ searchTerm: term, includeItemTypes: 'Movie,Series,BoxSet', limit: 40 }, signal).then(r => r.Items), ...opts });
   const eps = useQuery({ queryKey: ['s-ep', term], queryFn: ({ signal }) => c.items({ searchTerm: term, includeItemTypes: 'Episode', limit: 20 }, signal).then(r => r.Items), ...opts });
   const people = useQuery({ queryKey: ['s-p', term], queryFn: () => c.people(term, 20), ...opts });
-  const wanted = useQuery({ queryKey: ['s-r', term], queryFn: () => seerrSearch(c, term), ...opts, enabled: on && seerr }), missing = (wanted.data ?? []).filter(x => x.status !== 'available' && x.poster).slice(0, 20);
+  const wanted = useQuery({ queryKey: ['s-r', term], queryFn: () => seerrSearch(c, term), ...opts, enabled: on && seerr === 'on' }), missing = (wanted.data ?? []).filter(x => x.status !== 'available' && x.poster).slice(0, 20);
   const nothing = on && titles.data && !titles.isFetching && !titles.data.length && !eps.data?.length && !people.data?.length && !missing.length;
   return <div className="page plain search"><div className="search-box"><Icon size={26} /><input ref={input} type="search" tabIndex={tv ? -1 : 0} value={text} onChange={e => setText(e.target.value)} placeholder="Movies, shows, people" aria-label="Search" autoComplete="off" spellCheck={false} enterKeyHint="search" />{text && <button className="round" aria-label="Clear search" onClick={() => { setText(''); input.current?.focus(); }}><X size={20} /></button>}</div>
     {tv && <Keys add={k => setText(x => (x + k).slice(0, 40))} del={() => setText(x => x.slice(0, -1))} clear={() => setText('')} />}

@@ -9,6 +9,7 @@
       <div class="inputContainer"><input is="emby-input" type="number" id="dsClipsAhead" min="0" max="2000" label="Titles to prepare each night"><div class="fieldDescription">This many of the newest and this many of the best rated, for movies and for shows. Other titles get a clip after someone first looks at them.</div></div>
       <div class="inputContainer"><input is="emby-input" type="number" id="dsMaxClipStorageMb" min="100" max="200000" label="Most space for clips, in MB"><div class="fieldDescription" id="dsStored"></div></div>
       <div class="inputContainer"><input is="emby-input" type="number" id="dsPopularDays" min="1" max="3650" label="Days the Top 10 looks back"></div>
+      <div class="inputContainer"><h3>Requests (Seerr)</h3><div class="fieldDescription" id="dsSeerr">Checking...</div></div>
       <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
       <button is="emby-button" type="button" id="dsClear" class="raised block"><span>Delete all clips</span></button>
     </form>
@@ -18,7 +19,11 @@
       var id = '6f0b7c1e-3d0a-4b52-9d0e-9a4f5f6d2c11', page = document.querySelector('#DorfStreamPage'), flags = ['Enabled', 'InApps', 'AllowYouTube'], values = ['PreviewSource', 'ClipsAhead', 'MaxClipStorageMb', 'PopularDays'];
       function el(n) { return page.querySelector('#ds' + n); }
       function stored() { ApiClient.getJSON(ApiClient.getUrl('DorfStream/Clips')).then(function (r) { el('Stored').textContent = r.count + ' clips use ' + r.megabytes + ' MB now.'; }); }
-      page.addEventListener('pageshow', function () { Dashboard.showLoadingMsg(); ApiClient.getPluginConfiguration(id).then(function (c) { flags.forEach(function (n) { el(n).checked = c[n]; }); values.forEach(function (n) { el(n).value = c[n]; }); stored(); Dashboard.hideLoadingMsg(); }); });
+      function seerr() {
+        var say = { linked: 'Connected. Requests shows in the menu for everyone with a Seerr account.', disabled: 'Seerr is switched off in the Jellyfin Enhanced settings, so Requests is hidden.', blocked: 'Jellyfin Enhanced blocks your account from using Seerr, so Requests is hidden for you.', unlinked: 'Seerr answers, but your account is not connected to it. Run "Import Jellyfin Users to Seerr" in Scheduled Tasks, or sign in to Seerr once.', unreachable: 'Jellyfin Enhanced cannot reach Seerr. Check the address and key in its settings.' };
+        ApiClient.getJSON(ApiClient.getUrl('JellyfinEnhanced/jellyseerr/user-status')).then(function (r) { el('Seerr').textContent = say[r.active && r.userFound !== false ? 'linked' : r.reason] || say.unreachable; }, function (e) { el('Seerr').textContent = e && e.status === 404 ? 'Requests need the Jellyfin Enhanced plugin, with Seerr set up in its settings.' : say.unreachable; });
+      }
+      page.addEventListener('pageshow', function () { seerr(); Dashboard.showLoadingMsg(); ApiClient.getPluginConfiguration(id).then(function (c) { flags.forEach(function (n) { el(n).checked = c[n]; }); values.forEach(function (n) { el(n).value = c[n]; }); stored(); Dashboard.hideLoadingMsg(); }); });
       page.querySelector('#DorfStreamForm').addEventListener('submit', function (e) { e.preventDefault(); Dashboard.showLoadingMsg(); ApiClient.getPluginConfiguration(id).then(function (c) { flags.forEach(function (n) { c[n] = el(n).checked; }); values.forEach(function (n) { c[n] = n === 'PreviewSource' ? el(n).value : parseInt(el(n).value, 10); }); ApiClient.updatePluginConfiguration(id, c).then(Dashboard.processPluginConfigurationUpdateResult); }); return false; });
       el('Clear').addEventListener('click', function () { Dashboard.confirm('Delete all preview clips? They are made again over time.', 'Delete clips', function (ok) { if (ok) ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('DorfStream/Clips') }).then(stored); }); });
     })();

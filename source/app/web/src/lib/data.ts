@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { Item, Page, UserData } from '@dorf/core';
-import { seerrReady } from '@dorf/core';
+import { seerrState } from '@dorf/core';
 import { useClient, useSession } from './session';
 import { toast } from '../components/ui';
 
@@ -10,7 +10,8 @@ export function useItem(id: string | undefined, on = true) { const c = useClient
 /** What the plugin on the server offers. Null in the preview, where there is none. */
 export function useCompanion() { const c = useClient(); return useQuery({ queryKey: ['companion'], queryFn: () => c.loadCompanion(), staleTime: 5 * 60_000 }).data ?? null; }
 export function useViews() { const c = useClient(); return useQuery({ queryKey: ['views'], queryFn: () => c.views(), staleTime: 30 * 60_000 }); }
-export function useSeerr() { const c = useClient(); return useQuery({ queryKey: ['seerr'], queryFn: () => seerrReady(c), staleTime: Infinity, retry: false }).data ?? false; }
+/** Whether requests can be made. A bad moment is asked about again every minute, so it never stays hidden for the whole visit. */
+export function useSeerr() { const c = useClient(); return useQuery({ queryKey: ['seerr'], queryFn: () => seerrState(c), staleTime: 5 * 60_000, retry: false, refetchInterval: q => (q.state.data === 'unreachable' || q.state.data === 'unlinked' ? 60_000 : false) }).data ?? 'off'; }
 /** The episode a series would play next: the one in progress, the next one, or the first. */
 export function useUpNext(series: Item | undefined) {
   const c = useClient();

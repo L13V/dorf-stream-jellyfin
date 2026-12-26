@@ -7,6 +7,8 @@ A new interface for Jellyfin's web app, installed as a plugin. For Jellyfin 10.1
 2. URL: `https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/manifest.json`
 3. Install **Dorf-Stream** from the plugin list and restart Jellyfin.
 
+Requests need the Jellyfin Enhanced plugin with Seerr set up. The settings page of Dorf-Stream says whether that works.
+
 Turn it off for everyone in the plugin's settings, or for one tab with "Classic look" in the account menu. It changes none of Jellyfin's own files.
 
 ## Build

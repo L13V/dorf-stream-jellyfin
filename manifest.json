@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.2.0.0",
+        "changelog": "Requests: your requests and their progress, approve and decline, missing seasons, missing films of a series, similar titles, and a clear message when Seerr is not available. Fixes invisible posters on the Requests page.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.2.0.0.zip",
+        "checksum": "dcd1608e46511b16f493c12a052b3f7b",
+        "timestamp": "2026-12-26T06:39:18Z"
+      },
+      {
         "version": "0.1.0.0",
         "changelog": "First version",
         "targetAbi": "10.11.0.0",

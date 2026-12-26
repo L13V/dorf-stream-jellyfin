@@ -1,32 +1,35 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, Film, Play, Plus } from 'lucide-react';
-import { seerrDetail, seerrMovies, seerrRequest, seerrShows, seerrTrending, seerrUpcoming, runtime, type SeerrStatus, type SeerrTitle } from '@dorf/core';
-import { useClient } from '../lib/session';
+import { Check, Play, RotateCcw, Search, X } from 'lucide-react';
+import { seerrAsks, seerrCancel, seerrDecide, seerrMovies, seerrQuota, seerrShows, seerrTrending, seerrUpcoming, type SeerrAsk } from '@dorf/core';
+import { useClient, useSession } from '../lib/session';
+import { useSeerr } from '../lib/data';
 import { usePageMood } from '../lib/mood';
 import { Scroller } from '../components/cards';
-import { Dialog, Img, Spinner, Trailer, cx, toast } from '../components/ui';
+import { SeerrRow } from '../components/seerr';
+import { Empty, Img, cx, toast } from '../components/ui';
 
-const LABEL: Record<SeerrStatus, string> = { none: '', requested: 'Requested', processing: 'On its way', partial: 'Partly available', available: 'Available' };
-export function SeerrCard({ t }: { t: SeerrTitle }) {
-  const [open, set] = useState(false);
-  return <div className="card tall"><button className="card-art" onClick={() => set(true)} aria-label={`${t.title}, ${t.year}${LABEL[t.status] ? ', ' + LABEL[t.status] : ''}`}><Img src={t.poster} />{!t.poster && <span className="card-name">{t.title}</span>}{t.status !== 'none' && <span className={cx('state', t.status)}>{LABEL[t.status]}</span>}</button>{open && <RequestDialog t={t} onClose={() => set(false)} />}</div>;
+/** One request as a ticket: what it is, how far along it is, and the one or two things you can do about it. */
+function Ticket({ a, decide, who }: { a: SeerrAsk; decide: boolean; who: boolean }) {
+  const c = useClient(), qc = useQueryClient(), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), at = { waiting: 1, approved: 2, partial: 3, ready: 3, declined: 0 }[a.step];
+  const act = async (f: () => Promise<unknown>, done: string) => { setBusy(true); try { await f(); toast(done); await qc.invalidateQueries({ queryKey: ['seerr-asks'] }); for (const k of ['seerr-row', 'seerr-t', 'seerr-more', 'seerr-quota', 's-r']) qc.invalidateQueries({ queryKey: [k] }); } catch { toast('That did not work. Try again.'); } finally { setBusy(false); setSure(false); } };
+  return <article className={cx('ticket', a.step)}><span className="ticket-art"><Img src={a.poster} /></span><div><h3>{a.title}</h3><small>{[a.year, a.type === 'tv' ? 'Show' : 'Movie', who && a.by && `asked by ${a.by}`].filter(Boolean).join(' · ')}</small>
+    <div className="ask-steps" aria-hidden="true">{[1, 2, 3].map(n => <i key={n} className={cx(n <= at && 'done')} />)}</div><p>{a.label}</p>
+    <div className="ticket-do">{decide && a.pending ? <><button className="btn primary small" disabled={busy} onClick={() => act(() => seerrDecide(c, a.id, true), `Approved ${a.title}`)}><Check size={18} />Approve</button><button className="btn soft small" disabled={busy} onClick={() => act(() => seerrDecide(c, a.id, false), `Declined ${a.title}`)}>Decline</button></>
+      : a.jellyfinId && (a.step === 'ready' || a.step === 'partial') ? <Link className="btn primary small" to={`/title/${a.jellyfinId}`}><Play size={18} fill="currentColor" />Watch</Link>
+      : a.canCancel && a.step !== 'ready' && <button className="btn soft small" disabled={busy} onBlur={() => setSure(false)} onClick={() => (sure ? act(() => seerrCancel(c, a.id), `Cancelled ${a.title}`) : setSure(true))}>{!sure && <X size={18} />}{sure ? 'Yes, cancel it' : 'Cancel'}</button>}</div></div></article>;
 }
-function RequestDialog({ t, onClose }: { t: SeerrTitle; onClose(): void }) {
-  const c = useClient(), qc = useQueryClient(), go = useNavigate(), q = useQuery({ queryKey: ['seerr-t', t.type, t.id], queryFn: () => seerrDetail(c, t) }), d = q.data, [picked, setPicked] = useState<number[] | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [trailer, setTrailer] = useState(false);
-  const open = d?.seasons.filter(s => s.status === 'none') ?? [], chosen = picked ?? open.map(s => s.number), status = d?.status ?? t.status, can = t.type === 'movie' ? status === 'none' : open.length > 0;
-  const send = async () => { setBusy(true); setError(''); try { await seerrRequest(c, t, t.type === 'tv' ? chosen : undefined); toast(`Requested ${t.title}`); qc.invalidateQueries({ queryKey: ['seerr-t'] }); qc.invalidateQueries({ queryKey: ['seerr-row'] }); qc.invalidateQueries({ queryKey: ['s-r'] }); onClose(); } catch (e) { const m = (e as Error).message; setError(/quota/i.test(m) ? 'You have used all your requests for now.' : /permission|403/i.test(m) ? 'Your profile is not allowed to request this.' : 'The request did not go through. Try again.'); } finally { setBusy(false); } };
-  if (trailer && d?.trailer) return <Trailer url={d.trailer} title={t.title} onClose={() => setTrailer(false)} />;
-  return <Dialog label={t.title} onClose={onClose} className="request"><div className="rq-art"><Img src={t.backdrop ?? t.poster} eager /><div className="pc-shade" /><h2>{t.title}</h2></div><div className="rq-body">
-    <div className="meta">{t.rating > 0 && <span>{t.rating.toFixed(1)} rating</span>}<span>{t.year}</span><span>{t.type === 'tv' ? 'Show' : 'Movie'}</span>{!!d?.runtime && <span>{runtime(d.runtime * 6e8)}</span>}{status !== 'none' && <span className="tag">{LABEL[status]}</span>}</div>
-    <p>{t.overview}</p>{!!d?.genres.length && <p className="faint">{d.genres.join(' · ')}</p>}{!!d?.cast.length && <p className="faint">With {d.cast.join(', ')}</p>}
-    {q.isPending && <Spinner />}
-    {t.type === 'tv' && !!d?.seasons.length && <fieldset className="seasons"><legend>Seasons</legend>{d.seasons.map(s => <label key={s.number} className={cx(s.status !== 'none' && 'off')}><input type="checkbox" disabled={s.status !== 'none'} checked={s.status !== 'none' || chosen.includes(s.number)} onChange={e => setPicked(e.target.checked ? [...chosen, s.number] : chosen.filter(x => x !== s.number))} /><span>{s.name}<small>{s.status !== 'none' ? LABEL[s.status] : `${s.episodes} episodes`}</small></span></label>)}</fieldset>}
-    {error && <p className="error" role="alert">{error}</p>}
-    <div className="actions">{t.jellyfinId && (status === 'available' || status === 'partial') && <button className="btn primary" onClick={() => { onClose(); go(`/title/${t.jellyfinId}`); }}><Play size={20} fill="currentColor" />Go to title</button>}
-      {can ? <button className={cx('btn', t.jellyfinId ? 'soft' : 'primary')} disabled={busy || !d || (t.type === 'tv' && !chosen.length)} onClick={send}>{busy ? <Spinner /> : <Plus size={20} />}{t.type === 'tv' ? (chosen.length === 1 ? 'Request 1 season' : `Request ${chosen.length} seasons`) : 'Request'}</button> : d && status !== 'available' && <span className="btn soft done">{status === 'requested' ? <Clock size={20} /> : <Check size={20} />}{LABEL[status]}</span>}
-      {d?.trailer && <button className="btn soft" onClick={() => setTrailer(true)}><Film size={20} />Trailer</button>}</div></div></Dialog>;
+export function Requests() {
+  const c = useClient(), { user } = useSession(), state = useSeerr(), qc = useQueryClient(), on = state === 'on', admin = !!user.Policy?.IsAdministrator; usePageMood(null);
+  const mine = useQuery({ queryKey: ['seerr-asks'], queryFn: () => seerrAsks(c), enabled: on, staleTime: 30_000, refetchInterval: 60_000, retry: false }), asks = mine.isError ? undefined : mine.data, quota = useQuery({ queryKey: ['seerr-quota'], queryFn: () => seerrQuota(c), enabled: on, staleTime: 60_000 }).data ?? [];
+  if (!on) return <div className="page plain"><Empty title={state === 'unlinked' ? 'Your account is not connected to Seerr yet' : state === 'unreachable' ? 'Seerr is not answering right now' : 'Requests are not set up on this server'}
+    text={state === 'unlinked' ? (admin ? 'Sign in to Seerr once with your Jellyfin account. To connect everyone at once, run "Import Jellyfin Users to Seerr" in Dashboard > Scheduled Tasks.' : 'Sign in to Seerr once with the same account you use here, or ask whoever runs this server to connect you.') : state === 'unreachable' ? 'This page checks again every minute.' + (admin ? ' If it stays like this, check the Seerr address and key in the Jellyfin Enhanced settings.' : '') : 'They work through Jellyfin Enhanced and Seerr.'}>
+    {state !== 'off' && <button className="btn soft" onClick={() => qc.invalidateQueries({ queryKey: ['seerr'] })}><RotateCcw size={20} />Check again</button>}</Empty></div>;
+  const waiting = asks?.canApprove ? asks.list.filter(a => a.pending) : [], rest = asks?.list.filter(a => !waiting.includes(a)) ?? [];
+  return <div className="page plain requests"><div className="bar-wrap"><h1>Requests</h1><p className="lead">Pick something and it will be added to the library.{quota.map(q => ` You have ${q.left} of ${q.limit} ${q.type === 'tv' ? 'show' : 'movie'} requests left (every ${q.days} days).`)}</p><Link className="btn soft" to="/search"><Search size={20} />Search for a title</Link></div>
+    {mine.isError && <div className="more-seasons" role="status"><p><b>Seerr is not answering right now.</b> You can look around, but requests may not go through.</p><button className="btn soft" disabled={mine.isFetching} onClick={() => { qc.invalidateQueries({ queryKey: ['seerr'] }); mine.refetch(); }}><RotateCcw size={20} />Check again</button></div>}
+    {!!waiting.length && <section className="row"><header><h2 className="row-title">Waiting for your approval</h2></header><Scroller id="rq-wait">{waiting.map(a => <Ticket key={a.id} a={a} decide who />)}</Scroller></section>}
+    {!!rest.length && <section className="row"><header><h2 className="row-title">{asks!.canApprove ? 'All requests' : 'Your requests'}</h2></header><Scroller id="rq-mine">{rest.map(a => <Ticket key={a.id} a={a} decide={false} who={asks!.canApprove} />)}</Scroller></section>}
+    <SeerrRow id="trending" title="Trending now" load={() => seerrTrending(c)} /><SeerrRow id="movies" title="Popular movies" load={() => seerrMovies(c)} /><SeerrRow id="shows" title="Popular shows" load={() => seerrShows(c)} /><SeerrRow id="soon" title="Coming soon" load={() => seerrUpcoming(c)} /></div>;
 }
-function SeerrRow({ id, title, load }: { id: string; title: string; load(): Promise<SeerrTitle[]> }) { const q = useQuery({ queryKey: ['seerr-row', id], queryFn: load, staleTime: 10 * 60_000 }); if (q.isError || (q.data && !q.data.length)) return null; return <section className="row"><header><h2 className="row-title">{title}</h2></header><Scroller id={id}>{q.data?.map(t => <SeerrCard key={t.type + t.id} t={t} />) ?? Array.from({ length: 9 }, (_, i) => <div key={i} className="card tall"><div className="card-art skel" /></div>)}</Scroller></section>; }
-export function Requests() { const c = useClient(); usePageMood(null); return <div className="page plain"><div className="bar-wrap"><h1>Requests</h1><p className="lead">Pick something and it will be added to the library.</p></div><SeerrRow id="trending" title="Trending now" load={() => seerrTrending(c)} /><SeerrRow id="movies" title="Popular movies" load={() => seerrMovies(c)} /><SeerrRow id="shows" title="Popular shows" load={() => seerrShows(c)} /><SeerrRow id="soon" title="Coming soon" load={() => seerrUpcoming(c)} /></div>; }
