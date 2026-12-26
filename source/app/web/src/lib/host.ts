@@ -103,3 +103,6 @@ export function watchAddress() {
   for (const k of ['pushState', 'replaceState'] as const) { const real = history[k]; history[k] = function (this: History, ...a: Parameters<typeof real>) { const r = real.apply(this, a); queueMicrotask(() => dispatchEvent(new Event('dorf:address'))); return r; }; }
   for (const e of ['hashchange', 'popstate']) addEventListener(e, () => dispatchEvent(new Event('dorf:address')));
 }
+
+/** Jellyfin turns the wheel into volume wherever it is used. Not while someone scrolls one of our menus. */
+export function keepWheel() { addEventListener('wheel', e => { if (e.composedPath().some(x => x instanceof Element && x.matches('.sheet, .ctl-veil, .dialog, .pop'))) e.stopImmediatePropagation(); }, { capture: true, passive: true }); }

@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.5.0.0",
+        "changelog": "New pause screen with cover, title and description. Scrolling a menu in the player no longer changes the volume. For Jellyfin 12 only from now on.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.5.0.0.zip",
+        "checksum": "ce15f7eeded85c87771acaecdcab03d2",
+        "timestamp": "2026-12-26T08:32:20Z"
+      },
+      {
         "version": "0.4.0.1",
         "changelog": "Films start much faster on Jellyfin 12. New player: chapters with pictures, a proper quality menu, a complete phone layout. Trailers stop as soon as you press Play.",
         "targetAbi": "12.0.0.0",

@@ -9,7 +9,7 @@ import { isTv, land, setFilmKeys, type Press } from '../lib/remote';
 import { focused } from '../lib/shadow';
 import { note } from '../lib/timing';
 import { Img, Spinner, cx } from './ui';
-import { TitleArt } from './media';
+import { MetaLine, TitleArt } from './media';
 import { ChapterShelf, chaptersOf, EpisodeShelf, Quality, Tracks } from './playerpanels';
 
 type Panel = 'episodes' | 'chapters' | 'tracks' | 'tune' | null;
@@ -53,8 +53,11 @@ function Controls({ v, now, refresh }: { v: HTMLVideoElement; now: Now; refresh(
   const [awake, setAwake] = useState(true), [panel, setPanel] = useState<Panel>(null), [flash, setFlash] = useState<{ k: number; icon: ReactNode; side: string } | null>(null), [resting, setResting] = useState(false), [full, setFull] = useState(!!document.fullscreenElement), idle = useRef(0), over = useRef(false), last = useRef({ t: 0, x: 0 }), [touch] = useState(byTouch), [locked, setLocked] = useState(false), [fill, setFill] = useState(false);
   const wake = useCallback(() => { setAwake(true); clearTimeout(idle.current); idle.current = window.setTimeout(() => { if (!over.current) setAwake(false); }, isTv() ? 5000 : byTouch() ? 4500 : 2800); }, []);
   useEffect(() => { wake(); const k = () => wake(), f = () => setFull(!!document.fullscreenElement); addEventListener('keydown', k, true); v.addEventListener('seeking', k); v.addEventListener('pause', k); v.addEventListener('play', k); document.addEventListener('fullscreenchange', f); return () => { clearTimeout(idle.current); removeEventListener('keydown', k, true); v.removeEventListener('seeking', k); v.removeEventListener('pause', k); v.removeEventListener('play', k); document.removeEventListener('fullscreenchange', f); }; }, [v, wake]);
+  // The wheel and the arrow keys change the volume without any control in sight, so the level is shown for a moment.
+  const [level, setLevel] = useState(false), was = useRef(v.muted ? 0 : v.volume); useEffect(() => { let t = 0; const f = () => { const n = v.muted ? 0 : v.volume; if (Math.abs(n - was.current) < 0.005) return; was.current = n; setLevel(true); clearTimeout(t); t = window.setTimeout(() => setLevel(false), 1300); }; v.addEventListener('volumechange', f); return () => { clearTimeout(t); v.removeEventListener('volumechange', f); }; }, [v]);
   const shown = awake || !!panel; useEffect(() => { html.classList.toggle('dorf-controls', shown); return () => html.classList.remove('dorf-controls'); }, [shown]);
-  useEffect(() => { if (!v.paused || panel) return setResting(false); const x = setTimeout(() => setResting(!document.querySelector('#pause-screen-overlay[aria-hidden="false"]')), 4500); return () => clearTimeout(x); }, [v.paused, panel, shown]);
+  useEffect(() => { if (!v.paused || panel || shown) return setResting(false); const x = setTimeout(() => setResting(true), byTouch() ? 500 : 2200); return () => clearTimeout(x); }, [v.paused, panel, shown]);
+  const [art, setArt] = useState(v.paused); useEffect(() => { if (v.paused) return setArt(true); const x = setTimeout(() => setArt(false), 450); return () => clearTimeout(x); }, [v.paused]);
   const show = (icon: ReactNode, side = '') => setFlash({ k: Date.now(), icon, side }), toggle = () => { if (v.paused) { v.play().catch(() => {}); show(<Play fill="currentColor" />); } else { v.pause(); show(<Pause fill="currentColor" />); } }, jump = (d: number) => { seekTo(c, v.currentTime + d, total); show(d < 0 ? <RotateCcw /> : <RotateCw />, d < 0 ? 'left' : 'right'); wake(); };
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (isPhone() && 'requestFullscreen' in html) goSideways(); else if ('requestFullscreen' in html) html.requestFullscreen().catch(() => {}); else (v as unknown as { webkitEnterFullscreen?(): void }).webkitEnterFullscreen?.(); };
   const canFull = document.fullscreenEnabled || 'webkitEnterFullscreen' in v, canPip = document.pictureInPictureEnabled, pip = () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture().catch(() => {}); };
@@ -95,8 +98,8 @@ function Controls({ v, now, refresh }: { v: HTMLVideoElement; now: Now; refresh(
   const title = <><b>{it.SeriesName ?? it.Name}</b><span>{it.Type === 'Episode' ? `${episodeCode(it)} · ${it.Name}` : here?.name ?? it.ProductionYear}</span></>;
   return <div ref={box} className={cx('ctl', shown && 'shown', touch && 'touch', locked && 'locked', !!panel && 'open', resting && !shown && 'resting')} onPointerDown={down} onPointerMove={moved} onPointerUp={tap} onPointerCancel={letGo} onContextMenu={e => touch && e.preventDefault()}>
     <div className="ctl-shade" />
-    {(v.readyState < 3 || v.seeking) && !v.paused && <div className="ctl-wait"><Spinner big /></div>}{flash && <div key={flash.k} className={cx('ctl-flash', flash.side)}>{flash.icon}</div>}{fast && <div className="ctl-fast">2× speed</div>}
-    <div className="ctl-rest"><TitleArt it={it} />{it.Type === 'Episode' && <b>{episodeCode(it)} · {it.Name}</b>}<p>{it.Overview}</p></div>
+    {(v.readyState < 3 || v.seeking) && !v.paused && <div className="ctl-wait"><Spinner big /></div>}{flash && <div key={flash.k} className={cx('ctl-flash', flash.side)}>{flash.icon}</div>}{fast && <div className="ctl-fast">2× speed</div>}{level && !fast && <div className="ctl-fast level" role="status">{vol === 0 ? <VolumeX size={20} /> : vol < 0.5 ? <Volume1 size={20} /> : <Volume2 size={20} />}<u><i style={{ width: `${vol * 100}%` }} /></u>{Math.round(vol * 100)}</div>}
+    {art && <Rest it={it} t={t} total={total} here={here?.name} rate={v.playbackRate || 1} />}
     {nextUp && after && !locked && <NextCard it={after} part={(t - credits) / (total - credits)} left={total - t} onPlay={playNext} onHide={() => setHush(it.Id)} />}
     {touch ? locked ? <button className="ctl-unlock" onClick={() => { setLocked(false); wake(); }}><LockOpen size={20} />Unlock</button> : <>
       <div className="ctl-top"><button className="ctl-b" aria-label="Back" onClick={() => history.back()}><ArrowLeft size={25} /></button><div className="ctl-who">{title}</div>
@@ -117,6 +120,12 @@ function Controls({ v, now, refresh }: { v: HTMLVideoElement; now: Now; refresh(
     </div></>}
     {touch && panel && <><div className="ctl-veil" onClick={close} />{panels}</>}
   </div>;
+}
+const useClock = () => { const [now, set] = useState(() => new Date()); useEffect(() => { const t = setInterval(() => set(new Date()), 5000); return () => clearInterval(t); }, []); return now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
+/** Paused for five seconds: the film's cover, title and description take the place of the frozen picture. */
+function Rest({ it, t, total, here, rate }: { it: Item; t: number; total: number; here?: string; rate: number }) {
+  const c = useClient(), time = useClock(), left = Math.max(1, Math.round((total - t) / 60)), sub = it.Type === 'Episode' ? `${episodeCode(it)} · ${it.Name}` : '', cast = (it.People ?? []).filter(p => p.Type === 'Actor' || p.Type === 'GuestStar').slice(0, 4).map(p => p.Name).join(', '), cover = images.poster(c, it, 600);
+  return <div className="ctl-rest"><Img src={images.backdrop(c, it, 1920)} eager className="rest-art" /><div className="rest-shade" /><div className="rest-main">{cover && <Img src={cover} eager className="rest-cover" />}<div className="rest-words"><TitleArt it={it} />{sub && <b>{sub}</b>}<MetaLine it={it} badges={false} /><p>{it.Overview}</p>{cast && <small>With {cast}</small>}</div></div><b className="rest-clock">{time}</b><div className="rest-where"><span>{clock(t)}{here && ` · ${here}`}</span><span>{left >= 60 ? `${Math.floor(left / 60)}h ${left % 60}m` : `${left}m`} left, ends at {new Date(Date.now() + (total - t) / rate * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span><div><i style={{ width: `${t / total * 100}%` }} /></div></div></div>;
 }
 /** The film laid out in its chapters. Point at it to see the picture at that moment. */
 function Timeline({ v, it, sourceId, total, marks, onSeek }: { v: HTMLVideoElement; it: Item; sourceId: string; total: number; marks: { a: number; b: number; type: string }[]; onSeek(t: number): void }) {
