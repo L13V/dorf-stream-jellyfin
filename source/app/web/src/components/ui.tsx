@@ -26,13 +26,13 @@ export function useDismiss(open: boolean, close: () => void, ref: React.RefObjec
 }
 export interface Choice<T extends string | number> { value: T; label: string; note?: string }
 export function Select<T extends string | number>({ value, options, onChange, label, align = 'left', wide }: { value: T; options: Choice<T>[]; onChange(v: T): void; label: string; align?: 'left' | 'right'; wide?: boolean }) {
-  const [open, set] = useState(false), ref = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null); useDismiss(open, () => set(false), ref);
-  useEffect(() => { if (open) (list.current?.querySelector<HTMLElement>('[aria-selected=true]') ?? list.current?.querySelector<HTMLElement>('button'))?.focus(); }, [open]);
+  const [open, set] = useState(false), [find, setFind] = useState(''), ref = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), long = options.length > 30, shown = long && find ? options.filter(o => o.label.toLowerCase().includes(find.toLowerCase())).sort((a, b) => +b.label.toLowerCase().startsWith(find.toLowerCase()) - +a.label.toLowerCase().startsWith(find.toLowerCase())) : options; useDismiss(open, () => set(false), ref);
+  useEffect(() => { setFind(''); if (open) (list.current?.querySelector<HTMLElement>('input') ?? list.current?.querySelector<HTMLElement>('[aria-selected=true]') ?? list.current?.querySelector<HTMLElement>('button'))?.focus(); }, [open]);
   const move = (e: React.KeyboardEvent) => { const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!d) return; e.preventDefault(); const b = [...list.current!.querySelectorAll('button')]; b[(b.indexOf(focused() as HTMLButtonElement) + d + b.length) % b.length]?.focus(); };
   return <div className={cx('select', wide && 'wide')} ref={ref}>
     <button type="button" className="select-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => set(!open)}><span>{options.find(o => o.value === value)?.label ?? label}</span><ChevronDown size={18} /></button>
-    {open && <div className={cx('pop', 'select-list', align)} role="listbox" aria-label={label} ref={list} onKeyDown={move}>{options.map(o =>
-      <button key={o.value} type="button" role="option" aria-selected={o.value === value} onClick={() => { onChange(o.value); set(false); }}><span>{o.label}{o.note && <small>{o.note}</small>}</span>{o.value === value && <Check size={16} />}</button>)}</div>}
+    {open && <div className={cx('pop', 'select-list', align)} role="listbox" aria-label={label} ref={list} onKeyDown={move}>{long && <input className="pop-find" placeholder="Type to find" aria-label="Type to find" value={find} onChange={e => setFind(e.target.value)} />}{shown.map((o, i) =>
+      <button key={i + ' ' + o.value} type="button" role="option" aria-selected={o.value === value} onClick={() => { onChange(o.value); set(false); }}><span>{o.label}{o.note && <small>{o.note}</small>}</span>{o.value === value && <Check size={16} />}</button>)}</div>}
   </div>;
 }
 export function Dialog({ children, onClose, label, className }: { children: ReactNode; onClose(): void; label: string; className?: string }) {

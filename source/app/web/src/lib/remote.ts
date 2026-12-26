@@ -15,16 +15,16 @@ let film: ((k: Press) => boolean) | null = null; export const setFilmKeys = (f: 
 const root = () => overlay().getRootNode() as ShadowRoot, all = <T extends HTMLElement>(sel: string, from: ParentNode = root()) => [...from.querySelectorAll<T>(sel)];
 const REACH = 'a[href], button:not(:disabled), input, [role=slider][tabindex]';
 // On a card there is one thing to land on: the card. Its small mouse buttons are skipped.
-const SKIP = '[tabindex="-1"], .scene-actions *, .peek-actions *, .card-under .round, .page.l, .page.r, .ep-head .round, .letters *, .ctl-touch *, .ctl-vol input, .see, .upnext *, .below';
+const SKIP = '[tabindex="-1"], .scene-actions *, .peek-actions *, .card-under .round, .page.l, .page.r, .ep-head .round, .ctl-touch *, .ctl-vol input, .see, .upnext *, .below';
 const seen = (e: HTMLElement) => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2 && getComputedStyle(e).visibility !== 'hidden'; };
 function scope(): HTMLElement | ShadowRoot { return all('.dialog').pop() ?? all('.pop').pop() ?? all('.ctl')[0] ?? root(); }
 const stops = () => all(REACH, scope()).filter(e => !e.matches(SKIP) && seen(e));
 /** The nearest thing in that direction, preferring what lines up over what is merely close. */
 function toward(from: HTMLElement, dir: Dir) {
-  const a = from.getBoundingClientRect(), sideways = dir === 'left' || dir === 'right', track = from.closest('.track, .shelf-list, .moods, .season-tabs, .keys'); let best: HTMLElement | null = null, score = Infinity, menu: HTMLElement | null = null; const inMenu = !!from.closest('.nav');
+  const a = from.getBoundingClientRect(), sideways = dir === 'left' || dir === 'right', track = from.closest('.track, .shelf-list, .moods, .season-tabs, .keys'); let best: HTMLElement | null = null, score = Infinity, menu: HTMLElement | null = null; const part = sideways ? null : from.closest('.set-body, .settings > nav'), inMenu = !!from.closest('.nav');
   for (const e of stops()) {
     if (!inMenu && e.closest('.nav')) { if (dir === 'up' && (!menu || e.matches('.active'))) menu = e; continue; } // the floating menu is only reached from the very top
-    if (e === from || from.contains(e)) continue; const b = e.getBoundingClientRect(), gap = dir === 'right' ? b.left - a.left : dir === 'left' ? a.left - b.left : dir === 'down' ? b.top - a.top : a.top - b.top; if (gap < 6) continue;
+    if (part && !part.contains(e)) continue; if (e === from || from.contains(e) || (dir !== 'right' && e.matches('.letters'))) continue; const b = e.getBoundingClientRect(), gap = dir === 'right' ? b.left - a.left : dir === 'left' ? a.left - b.left : dir === 'down' ? b.top - a.top : a.top - b.top; if (gap < 6) continue;
     const over = sideways ? Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) : Math.min(a.right, b.right) - Math.max(a.left, b.left);
     if (sideways && over < Math.min(a.height, b.height) * 0.3) continue; if (sideways && track && !track.contains(e)) continue; // a row ends where it ends
     if (!sideways && Math.max(dir === 'down' ? b.top - a.bottom : a.top - b.bottom, 0) === 0 && over > 0 && gap < a.height * 0.5) continue;
@@ -38,15 +38,15 @@ let raf = 0; const slides = new WeakMap<HTMLElement, number>();
 function glide(get: () => number, set: (x: number) => void, to: number, hold: (n: number) => void) { const from = get(), t0 = performance.now(), ms = getPrefs().previews ? 300 : 1, step = (t: number) => { const k = Math.min(1, (t - t0) / ms); set(from + (to - from) * (1 - (1 - k) ** 3)); if (k < 1) hold(requestAnimationFrame(step)); }; hold(requestAnimationFrame(step)); }
 function reveal(e: HTMLElement) {
   const line = e.closest<HTMLElement>('.track, .shelf-list, .moods, .season-tabs'); if (line && !e.closest('.reel')) { const slot = e.closest<HTMLElement>('.slot, .card, .person') ?? e, a = slot.getBoundingClientRect(), b = line.getBoundingClientRect(), pad = b.width * 0.09, d = a.left < b.left + pad ? a.left - b.left - pad : a.right > b.right - pad ? a.right - b.right + pad : 0; if (d) { cancelAnimationFrame(slides.get(line) ?? 0); glide(() => line.scrollLeft, x => { line.scrollLeft = x; }, line.scrollLeft + d, n => slides.set(line, n)); } }
-  if (e.closest('.player, .dialog, .pop, .nav')) { if (e.closest('.nav')) { cancelAnimationFrame(raf); glide(() => scrollY, pageScroll, 0, n => { raf = n; }); } else e.scrollIntoView({ block: 'nearest' }); return; }
+  if (e.closest('.player, .dialog, .pop, .nav, .settings > nav')) { if (e.closest('.nav')) { cancelAnimationFrame(raf); glide(() => scrollY, pageScroll, 0, n => { raf = n; }); } else e.scrollIntoView({ block: 'nearest' }); return; }
   const hero = e.closest('.hero'), row = e.closest<HTMLElement>('.grid .slot, .ep, .row, .genre'), b = (row ?? e).getBoundingClientRect(), tall = b.height > innerHeight * 0.8, y = hero ? 0 : scrollY + (tall ? e.getBoundingClientRect().top : b.top) - innerHeight * (row?.matches('.row') && !tall ? 0.16 : 0.24);
   cancelAnimationFrame(raf); glide(() => scrollY, pageScroll, Math.max(0, Math.min(y, document.documentElement.scrollHeight - innerHeight)), n => { raf = n; });
 }
-export function land(e: HTMLElement | null | undefined, keep = true) { if (!e) return false; e.focus({ preventScroll: true }); reveal(e); if (keep && !e.closest('.nav, .player, .dialog, .pop')) places.set(here(), { name: nameOf(e), row: rowOf(e) }); return true; }
+export function land(e: HTMLElement | null | undefined, keep = true) { if (!e) return false; e.focus({ preventScroll: true }); if (e.matches('.letters')) return true; reveal(e); if (keep && !e.closest('.nav, .player, .dialog, .pop')) places.set(here(), { name: nameOf(e), row: rowOf(e) }); return true; }
 
 // ---------- remembering your place ----------
 const places = new Map<string, { name: string; row: string }>(), nameOf = (e: HTMLElement) => e.getAttribute('aria-label') || e.textContent || '', rowOf = (e: HTMLElement) => e.closest('.row')?.querySelector('h2')?.textContent ?? '', here = () => (toPath(location.hash) ?? '').split('?')[0];
-const first = () => all('.stage')[0] ?? all('.hero .btn.accent:not(:disabled)')[0] ?? all('main .keys button')[0] ?? (all('.hero').length ? undefined : all('main .tile-hit, main .card-art, main .ask button')[0] ?? stops().find(e => !e.closest('.nav')));
+const first = () => all('.stage')[0] ?? all('.hero .btn.accent:not(:disabled)')[0] ?? all('main .keys button')[0] ?? all('.settings > nav a.active')[0] ?? (all('.hero').length ? undefined : all('main .tile-hit, main .card-art, main .ask button')[0] ?? stops().find(e => !e.closest('.nav')));
 export function useArrival(path: string) { const page = path.split('?')[0]; useEffect(() => { if (!isTv()) return; const want = places.get(page); let n = 0; const t = setInterval(() => { const back = want && stops().find(e => nameOf(e) === want.name && rowOf(e) === want.row), hit = back || (!want || n > 32 ? first() : null); if (hit) { land(hit, !!back || !want); clearInterval(t); } else if (++n > 50) clearInterval(t); }, 100); return () => clearInterval(t); }, [page]); }
 
 const LANES = '.track, .panels, [role=tablist]', lastIn = new WeakMap<Element, HTMLElement>();
@@ -65,6 +65,8 @@ function press(k: Press, e: KeyboardEvent): boolean {
   if (film?.(k)) return true;
   if (k === 'back') { const x = all('.dialog-x').pop(); if (x) { x.click(); return true; } if (all('.pop').length) { const b = all('[aria-expanded=true]').pop(); b?.click(); setTimeout(() => land(b), 30); return true; } if (all('.player').length || here() !== '/') { history.back(); return true; } land(first() ?? stops()[0]); return true; }
   if (at?.matches('.stage')) { if (k === 'left' || k === 'right') { at.dispatchEvent(new CustomEvent('dorf:turn', { detail: k === 'left' ? -1 : 1 })); return true; } if (k === 'down') { const b = all('.hero .actions .btn.accent')[0]; if (b) { b.focus({ preventScroll: true }); return true; } } if (k === 'up') return land(all('.nav nav a.active, .nav nav a')[0]); }
+  // The A-Z slider: up and down slide the list, left or OK goes into it.
+  if (at?.matches('.letters') && k !== 'play' && k !== 'other') { cancelAnimationFrame(raf); if (k !== 'right') at.dispatchEvent(new CustomEvent('dorf:letter', { detail: k === 'up' ? -1 : k === 'down' ? 1 : 0 })); return true; }
   if (k === 'up' && at?.closest('.hero:not(.top) .actions')) return land(all('.stage')[0]);
   if (k === 'down' && at?.closest('.nav') && all('.stage')[0]) return land(all('.stage')[0]);
   if (k === 'up' || k === 'down' || k === 'left' || k === 'right') { if (!at || !seen(at)) return land(first() ?? stops()[0]); const to = toward(at, k); if (to) arrive(at, to, k); return true; }

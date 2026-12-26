@@ -20,7 +20,7 @@ export function hostClient(): JellyfinClient | null {
   if (a && token && userId) { const d = { name: a.appName?.() || 'Jellyfin Web', version: a.appVersion?.() || '0', device: a.deviceName?.() || 'Browser', id: a.deviceId() }; store.set(WHO, JSON.stringify(d)); return make(a.serverAddress(), a.serverId?.() ?? '', userId, token, d); }
   // Jellyfin itself is still starting. Its saved sign-in is enough to show our pages meanwhile. When someone signs out, Jellyfin clears it.
   try {
-    const all = JSON.parse(store.get('jellyfin_credentials') || '{}').Servers as { Id: string; UserId?: string; AccessToken?: string }[] | undefined, s = all?.length === 1 ? all[0] : undefined; if (!s?.AccessToken || !s.UserId || store.get('enableAutoLogin') === 'false' || !/^(#\/?|)$|^#\/(home|details|search|movies|tv|video)/.test(location.hash)) return null;
+    const all = JSON.parse(store.get('jellyfin_credentials') || '{}').Servers as { Id: string; UserId?: string; AccessToken?: string }[] | undefined, s = all?.length === 1 ? all[0] : undefined; if (!s?.AccessToken || !s.UserId || store.get('enableAutoLogin') === 'false' || !/^(#\/?|)$|^#\/(home|details|search|movies|tv|video|mypreferences\w+|userprofile|quickconnect)/.test(location.hash)) return null;
     const id = store.get('_deviceId2'), d = JSON.parse(store.get(WHO) || 'null') ?? (id && { name: 'Jellyfin Web', version: '12', device: 'Browser', id }); if (d) return make(location.origin + location.pathname.replace(/\/web\/.*$/, ''), s.Id, s.UserId, s.AccessToken, d);
   } catch { /* wait for Jellyfin */ }
   return null;
@@ -64,9 +64,12 @@ export async function askServerToPlay(c: JellyfinClient, itemId: string, ticks: 
 
 // ---------- addresses ----------
 // Every page of ours is a real Jellyfin address, so the back button, bookmarks and shared links keep working.
+const SETTINGS: Record<string, string> = { '/mypreferencesmenu': '/settings', '/userprofile': '/settings/profile', '/mypreferencesplayback': '/settings/playback', '/mypreferencessubtitles': '/settings/subtitles', '/quickconnect': '/settings/quick', '/mypreferencesdisplay': '/settings/display', '/mypreferenceshome': '/settings/home', '/mypreferencescontrols': '/settings/controls' };
+/** An administrator can open these pages for someone else. Those stay Jellyfin's. */
+const mine = (id: string | null) => { if (!id) return true; const me = host.ApiClient?.getCurrentUserId?.(); if (me) return me === id; try { return JSON.parse(store.get('jellyfin_credentials') || '{}').Servers?.some((s: { UserId?: string }) => s.UserId === id) ?? false; } catch { return false; } };
 export function toHash(path: string): string {
   const [p, q = ''] = path.split('?'), title = /^\/title\/([\w-]+)$/.exec(p) ?? /^\/person\/([\w-]+)$/.exec(p) ?? /^\/collection\/([\w-]+)$/.exec(p);
-  if (p === '/') return '#/home';
+  if (p === '/') return '#/home'; const own = Object.keys(SETTINGS).find(k => SETTINGS[k] === p); if (own) return '#' + own + (q ? '?' + q : '');
   if (title) return `#/details?id=${title[1]}${q ? '&' + q : ''}`;
   return `#/home?ds=${encodeURIComponent(path)}`;
 }
@@ -76,6 +79,7 @@ export function toPath(hash: string): string | null {
   if (page === '/home') { const ds = s.get('ds'); return ds?.startsWith('/') ? ds : s.get('tab') === '1' ? '/mylist' : '/'; }
   if (page === '/details') { const id = s.get('id'), season = s.get('season'); return id ? `/title/${id}${season ? '?season=' + season : ''}` : null; }
   if (page === '/search') return `/search${s.get('query') ? '?q=' + encodeURIComponent(s.get('query')!) : ''}`;
+  if (SETTINGS[page]) return mine(s.get('userId')) ? SETTINGS[page] + (s.get('code') ? '?code=' + encodeURIComponent(s.get('code')!) : '') : null;
   if (page === '/movies') return '/movies'; if (page === '/tv') return '/shows';
   return null;
 }

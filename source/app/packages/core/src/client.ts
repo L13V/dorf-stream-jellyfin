@@ -55,6 +55,10 @@ export class JellyfinClient {
   async signOut() { try { await this.post('/Sessions/Logout'); } finally { this.session = null; } }
   saveConfig(config: UserConfig) { return this.post('/Users/Configuration', config, { userId: this.userId }); }
   changePassword(current: string, next: string) { return this.post('/Users/Password', { CurrentPw: current, NewPw: next }, { userId: this.userId }); }
+  /** `png` is a picture in base64. */
+  async setAvatar(png: string) { const r = await fetch(this.url('/UserImage', { userId: this.userId }), { method: 'POST', headers: { Authorization: this.authHeader(), 'Content-Type': 'image/png' }, body: png }); if (!r.ok) throw new ApiError(r.status, r.statusText); }
+  removeAvatar() { return this.del('/UserImage', { userId: this.userId }); }
+  resetPassword() { return this.post('/Users/Password', { ResetPassword: true }, { userId: this.userId }); }
   async loadCompanion() { try { const c = await this.get<Companion>('/DorfStream/Info'); this.companion = c && typeof c === 'object' ? c : null; } catch { this.companion = null; } return this.companion; }
 
   // ---------- library ----------

@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.7.0.0",
+        "changelog": "A to Z slider beside the full lists, for mouse, touch and TV remote. Settings in the Dorf-Stream look, with every option Jellyfin has, plus profile picture, password and Quick Connect. Skip length, the next-episode card and subtitle height can be chosen.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.7.0.0.zip",
+        "checksum": "97de9e8d4c6e71f42bca204fbce8ba33",
+        "timestamp": "2026-12-26T19:31:08Z"
+      },
+      {
         "version": "0.6.0.0",
         "changelog": "Starting a film is rebuilt: faster, recovers by itself, and says what is wrong instead of quitting. The site opens in a fraction of the time, with no Jellyfin logo first. New sign-in page with single sign-on, Quick Connect and passwords. Pages melt into each other.",
         "targetAbi": "12.0.0.0",

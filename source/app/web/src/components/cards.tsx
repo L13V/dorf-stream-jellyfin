@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Info, Play, X } from 'lucide-react';
@@ -84,14 +84,14 @@ export function Reel({ id, items, lead }: { id: string; items: Item[] | undefine
   return <div ref={wrap} className={cx('reel', o.live && 'busy')} onMouseLeave={o.leave} onBlur={o.blur}><Scroller id={id} track={track}>{items ? items.map(it => <div key={it.Id} data-id={it.Id} className={cx('slot', o.open === it.Id && !isFolder(it) && 'open')} onMouseMove={e => o.enter(it.Id, e)} onFocus={e => o.focus(it.Id, e)}><Tile it={it} open={o.open === it.Id} live={o.live && o.open === it.Id} />{isFolder(it) && <b className="slot-name">{it.Name}</b>}</div>) : Array.from({ length: 9 }, (_, n) => <div key={n} className="slot"><div className="tile skel" /></div>)}</Scroller></div>;
 }
 /** The everyday poster: stays where it is, and tells you the basics when you point at it. */
-function Poster({ it, rank }: { it: Item; rank?: number }) {
+export const Poster = memo(function Poster({ it, rank, n, hit }: { it: Item; rank?: number; n?: number; hit?: boolean }) {
   const qc = useQueryClient(), c = useClient(), play = usePlay(), [bad, setBad] = useState(false), [near, setNear] = useState(false), wait = useRef(0), src = images.poster(c, it, 420), folder = isFolder(it), next = useUpNext(near && it.Type === 'Series' ? it : undefined).data, target = it.Type === 'Series' ? next : it;
   useEffect(() => () => clearTimeout(wait.current), []);
   const enter = () => { setNear(true); clearTimeout(wait.current); wait.current = window.setTimeout(() => { paintOf(c, it).then(glow); fetchAhead(c, it); qc.prefetchQuery({ queryKey: ['item', it.Id], queryFn: () => c.item(it.Id), staleTime: 60_000 }); }, 90); }, leave = () => { clearTimeout(wait.current); glow(null); };
-  return <div className={cx('slot calm', rank !== undefined && 'with-rank')} onMouseEnter={() => mouse() && enter()} onMouseLeave={leave} onFocus={e => e.target.matches(':focus-visible') && enter()} onBlur={leave}>{rank !== undefined && <span className="rank" aria-hidden="true">{rank}</span>}
+  return <div data-n={n} className={cx('slot calm', rank !== undefined && 'with-rank', hit && 'hit')} onMouseEnter={() => mouse() && enter()} onMouseLeave={leave} onFocus={e => e.target.matches(':focus-visible') && enter()} onBlur={leave}>{rank !== undefined && <span className="rank" aria-hidden="true">{rank}</span>}
     <div className="tile"><Link to={titleHref(it)} className="tile-hit" aria-label={it.Name} draggable={false} /><div className="poster"><span className="card-name" aria-hidden="true">{it.Name}</span>{!bad && <Img src={src} onFail={() => setBad(true)} />}{it.UserData?.Played && <span className="seen" title="Watched"><Check size={14} strokeWidth={3} /></span>}<ProgressBar it={it} /></div>
       {!folder && <div className="peek"><MetaLine it={it} badges={false} /><div className="peek-actions"><button className="round" aria-label={`Play ${it.Name}`} title={it.Type === 'Series' && target ? `Play ${episodeCode(target)}` : 'Play'} onClick={() => target && play(target)}><Play size={18} fill="currentColor" /></button><FavoriteButton it={it} /></div></div>}</div>{folder && <b className="slot-name">{it.Name}</b>}</div>;
-}
+});
 /** An ordinary row of posters. */
 export function Strip({ id, items, ranked }: { id: string; items: Item[] | undefined; ranked?: boolean }) { return <div className={cx('strip', ranked && 'ranked')}><Scroller id={id}>{items?.map((it, n) => <Poster key={it.Id} it={it} rank={ranked ? n + 1 : undefined} />) ?? Array.from({ length: 9 }, (_, n) => <div key={n} className="slot"><div className="tile skel" /></div>)}</Scroller></div>; }
 export function Section({ title, more, side, children, note }: { title: ReactNode; more?: string; side?: ReactNode; note?: string; children: ReactNode }) { return <section className="row"><header><h2 className="row-title">{title}</h2>{note && <p>{note}</p>}{side}{more && <Link to={more} className="see">See all <ArrowRight size={17} /></Link>}</header>{children}</section>; }

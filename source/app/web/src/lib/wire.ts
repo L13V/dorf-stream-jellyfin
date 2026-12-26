@@ -29,11 +29,14 @@ function reply(x: XMLHttpRequest, text: string) {
   const json = parse(text); Object.defineProperties(x, { readyState: { get: () => 4 }, status: { get: () => 200 }, statusText: { get: () => 'OK' }, responseText: { get: () => text }, response: { get: () => (x.responseType === 'json' ? json : text) }, getAllResponseHeaders: { value: () => 'content-type: application/json\r\n' }, getResponseHeader: { value: (n: string) => (/^content-type$/i.test(n) ? 'application/json' : null) } });
   setTimeout(() => { for (const n of ['readystatechange', 'load', 'loadend']) x.dispatchEvent(n === 'readystatechange' ? new Event(n) : new ProgressEvent(n)); }, 0);
 }
+/** Told when the server refuses to store a setting, or cannot be reached for it. */
+let refusedSave: (() => void) | null = null; export const onRefused = (f: typeof refusedSave) => { refusedSave = f; };
 export function watchWire() {
   const f = window.fetch; window.fetch = function (this: unknown, ...a: Parameters<typeof fetch>) {
     const url = typeof a[0] === 'string' ? a[0] : a[0] instanceof URL ? a[0].href : a[0].url, kind = kindOf(url), kept = !a[1]?.method || a[1].method === 'GET' ? answerTo(url) : null;
     if (kept) { if (kind) { say({ kind, stage: 'sent', status: 0 }); queueMicrotask(() => say({ kind, stage: 'ok', status: 200 })); } return Promise.resolve(new Response(kept, { status: 200, headers: { 'Content-Type': 'application/json' } })); }
     const auth = authOf(url), p = f.apply(window, a); if (auth) { const g = guard; g?.({ what: auth, stage: 'sent', status: 0 }); p.then(async r => g?.({ what: auth, stage: r.ok ? 'ok' : 'bad', status: r.status, body: auth === 'quick' && r.ok ? await r.clone().json().catch(() => undefined) : undefined }), () => g?.({ what: auth, stage: 'bad', status: 0 })); }
+    if (refusedSave && a[1]?.method === 'POST' && /\/DisplayPreferences\/|\/Users\/[^?]*Configuration/i.test(url)) p.then(r => { if (!r.ok) refusedSave?.(); }, () => refusedSave?.());
     if (!kind) return p;
     say({ kind, stage: 'sent', status: 0 });
     p.then(async r => say({ kind, stage: r.ok ? 'ok' : 'bad', status: r.status, body: kind === 'info' && r.ok ? await r.clone().json().catch(() => undefined) : undefined }), e => { if ((e as Error)?.name !== 'AbortError') say({ kind, stage: 'bad', status: 0 }); }); return p;
