@@ -1,9 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- For Jellyfin 12: dotnet build -p:JellyfinVersion=12.0.0 (needs .NET 10) -->
+    <JellyfinVersion Condition="'$(JellyfinVersion)'==''">10.11.0</JellyfinVersion>
     <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework Condition="$(JellyfinVersion.StartsWith('12.'))">net10.0</TargetFramework>
     <RootNamespace>DorfStream</RootNamespace>
     <AssemblyName>DorfStream</AssemblyName>
-    <Version>0.2.0.0</Version>
+    <!-- The Jellyfin 12 build always gets a slightly higher number (0.3.0.1): Jellyfin 12 would otherwise also accept the 10.11 file, which does not run there. -->
+    <Version>0.3.0.0</Version>
+    <Version Condition="$(JellyfinVersion.StartsWith('12.'))">0.3.0.1</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
@@ -12,7 +17,6 @@
     <Deterministic>true</Deterministic>
     <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <JellyfinVersion Condition="'$(JellyfinVersion)'==''">10.11.0</JellyfinVersion>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

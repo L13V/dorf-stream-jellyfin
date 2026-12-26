@@ -15,7 +15,7 @@ public class Settings : BasePluginConfiguration
     public bool InApps { get; set; }
 
     /// <summary>"clips" plays short pieces of the server's own files first, "trailers" plays trailers first, "none" plays nothing.</summary>
-    public string PreviewSource { get; set; } = "clips";
+    public string PreviewSource { get; set; } = "trailers";
 
     public bool AllowYouTube { get; set; } = true;
 

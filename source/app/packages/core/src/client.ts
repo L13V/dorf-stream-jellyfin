@@ -61,7 +61,15 @@ export class JellyfinClient {
   views() { return this.get<Page>('/UserViews', { userId: this.userId }).then(r => r.Items); }
   items(params: Params, signal?: AbortSignal) { return this.get<Page>('/Items', { userId: this.userId, recursive: true, fields: CARD_FIELDS, imageTypeLimit: 1, enableImageTypes: 'Primary,Backdrop,Logo,Thumb', ...params }, signal); }
   item(id: string) { return this.get<Item>(`/Items/${id}`, { userId: this.userId, fields: DETAIL_FIELDS }); }
-  similar(id: string, limit = 18) { return this.get<Page>(`/Items/${id}/Similar`, { userId: this.userId, limit, fields: CARD_FIELDS }).then(r => r.Items); }
+  /** Jellyfin 12 can answer with only one or two, so a short list is filled with well rated titles that share a genre. */
+  async similar(id: string, limit = 18): Promise<Item[]> {
+    const near = (await this.get<Page>(`/Items/${id}/Similar`, { userId: this.userId, limit, fields: CARD_FIELDS })).Items; if (near.length >= Math.min(limit, 8)) return near;
+    try {
+      const it = await this.item(id), genres = (it.Genres ?? []).slice(0, 3); if (!genres.length || (it.Type !== 'Movie' && it.Type !== 'Series')) return near;
+      const more = (await this.items({ includeItemTypes: it.Type, genres: genres.join('|'), sortBy: 'CommunityRating', sortOrder: 'Descending', limit: limit * 2 })).Items, shared = (x: Item) => genres.filter(g => x.Genres?.includes(g)).length;
+      return [...near, ...more.filter(x => x.Id !== id && !near.some(y => y.Id === x.Id)).sort((a, b) => shared(b) - shared(a))].slice(0, limit);
+    } catch { return near; }
+  }
   resume(limit = 20) { return this.get<Page>('/UserItems/Resume', { userId: this.userId, limit, mediaTypes: 'Video', fields: CARD_FIELDS, enableImageTypes: 'Primary,Backdrop,Logo,Thumb' }).then(r => r.Items); }
   nextUp(limit = 20, seriesId?: string) { return this.get<Page>('/Shows/NextUp', { userId: this.userId, limit, seriesId, enableResumable: false, fields: CARD_FIELDS + ',MediaSources', enableImageTypes: 'Primary,Backdrop,Logo,Thumb' }).then(r => r.Items); }
   latest(parentId: string, limit = 20) { return this.get<Item[]>('/Items/Latest', { userId: this.userId, parentId, limit, fields: CARD_FIELDS, enableImageTypes: 'Primary,Backdrop,Logo,Thumb' }); }

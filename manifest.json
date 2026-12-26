@@ -8,6 +8,22 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.3.0.1",
+        "changelog": "Works on Jellyfin 12. Trailers are the default for moving previews. More suggestions when the server finds few similar titles.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.3.0.1.zip",
+        "checksum": "c3c40ac95c32483bbb34aa7ee73e4255",
+        "timestamp": "2026-12-26T07:07:07Z"
+      },
+      {
+        "version": "0.3.0.0",
+        "changelog": "Works on Jellyfin 12. Trailers are the default for moving previews. More suggestions when the server finds few similar titles.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.3.0.0.zip",
+        "checksum": "f62d71ec7bc56c16df86f1023ed6163e",
+        "timestamp": "2026-12-26T07:07:07Z"
+      },
+      {
         "version": "0.2.0.0",
         "changelog": "Requests: your requests and their progress, approve and decline, missing seasons, missing films of a series, similar titles, and a clear message when Seerr is not available. Fixes invisible posters on the Requests page.",
         "targetAbi": "10.11.0.0",
