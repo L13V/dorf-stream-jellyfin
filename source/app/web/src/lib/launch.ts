@@ -5,6 +5,7 @@ import { askServerToPlay, deliver, jellyfinReady } from './host';
 import { listen } from './wire';
 import { holdLoads } from './queue';
 import { aim, serve } from './head';
+import { onTaken, ownPlayer } from './apps';
 
 export type Phase = 'asking' | 'preparing' | 'loading' | 'tap' | 'failed';
 export interface Launch { id: number; item: Item; fromStart: boolean; phase: Phase; why: string; converting: boolean; /** The address of whatever was playing before, so the old film is not taken for the new one. */ before: string; /** The page Play was pressed on. */ from: string }
@@ -16,7 +17,7 @@ export const startedAt = { t: 0, took: 0 };
 const video = () => document.querySelector<HTMLVideoElement>('video.htmlvideoplayer'), onVideo = () => /^#\/video/.test(location.hash);
 const nap = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** The picture is moving: the loading screen has done its work. */
-export const arrived = () => { if (!now) return; const me = now.id; landed = me; serve(null); startedAt.took = startedAt.t ? performance.now() - startedAt.t : 0; startedAt.t = 0; listen(null); setTimeout(() => { if (now?.id === me) { now = null; tell(); } holdLoads(false); }, 500); };
+export const arrived = () => { if (!now) return; const me = now.id; landed = me; serve(null); startedAt.took = startedAt.t ? performance.now() - startedAt.t : 0; startedAt.t = 0; listen(null); const end = () => { removeEventListener('dorf:address', left); clearTimeout(t); if (now?.id === me) { now = null; tell(); } holdLoads(false); }, left = () => { if (!onVideo()) end(); }, t = setTimeout(end, 500); addEventListener('dorf:address', left); }; // leaving in that first half second takes the loading screen along
 
 const SAYS: Record<string, string> = { NotAllowed: 'Your account is not allowed to play this.', NoCompatibleStream: 'This browser cannot play any version of this file.', RateLimitExceeded: 'Too many people are watching right now. Try again in a little while.' };
 /** Jellyfin explains trouble in a window behind our loading screen. Its words are read and the window is closed. */
@@ -36,16 +37,20 @@ export async function launch(c: JellyfinClient, item: Item, fromStart = false): 
     if (w.kind === 'stream' && w.stage === 'ok') { moved = performance.now(); bad = 0; if (now!.phase === 'preparing') put({ phase: 'loading' }); }
     if (w.kind === 'stream' && w.stage === 'bad' && ++bad >= 3) fail('The server could not convert this title for your browser.');
   });
+  // In a phone app the film can go to the app's own player, on top of this page. Then there is nothing to wait for here.
+  const taken = () => { if (!mine()) return; heard ||= performance.now(); landed = id; listen(null); serve(null); setTimeout(() => { if (mine()) { now = null; tell(); } holdLoads(false); }, 700); }; onTaken(taken);
+  // Should the app not say so, the server knows what this phone is playing.
+  const elsewhere = async () => { try { const s = await c.get<{ NowPlayingItem?: { Id: string } }[]>('/Sessions', { deviceId: c.platform.deviceId }); return s.some(x => x.NowPlayingItem?.Id === item.Id); } catch { return false; } };
   // Asking for the title itself may be the player, or another plugin. It earns a few more seconds, not a promise.
   const soon = async (ms: number) => { const end = performance.now() + ms; while (mine() && !heard && performance.now() < (maybe ? Math.max(end, maybe + 3000) : end)) await nap(30); return heard > 0; };
   if (!await jellyfinReady(20_000, mine)) return void fail('Jellyfin did not finish loading in this tab.'); if (!mine()) return;
   const order = { ItemIds: [item.Id], PlayCommand: 'PlayNow', StartPositionTicks: fromStart ? 0 : item.UserData?.PlaybackPositionTicks ?? 0 };
   // Straight to the player in this page first. If it does not stir, the long way round through the server, then once more.
-  let ok = deliver('Play', order) && await soon(2000); maybe = 0;
+  const app = ownPlayer(); let ok = deliver('Play', order) && await soon(app ? 6000 : 2000); maybe = 0; if (app && !ok && mine() && await elsewhere()) { taken(); return; }
   if (!ok && mine()) { await askServerToPlay(c, item.Id, order.StartPositionTicks).catch(() => {}); ok = await soon(3000); maybe = 0; }
-  if (!ok && mine()) ok = deliver('Play', order) && await soon(1500);
-  if (!mine()) return; if (!ok) return void fail('The player in this tab stopped responding. Trying again reloads the page.');
-  let was = false, stuck = 0, nudged = false;
+  if (!ok && mine() && !app) ok = deliver('Play', order) && await soon(1500);
+  if (!mine()) return; if (app && !ok && await elsewhere()) { taken(); return; } if (!ok) return void fail('The player in this tab stopped responding. Trying again reloads the page.');
+  let was = false, stuck = 0, nudged = false, asked = 0;
   while (mine()) {
     await nap(200); if (!mine() || landed === id) return; const v = video(), t = performance.now(), fresh = v && v.currentSrc && v.currentSrc !== now!.before;
     // Jellyfin rearranges the browser's history when something fails. You stay on the page you came from.
@@ -54,6 +59,7 @@ export async function launch(c: JellyfinClient, item: Item, fromStart = false): 
     // The browser's own Back button, before the player has opened.
     if (!was && !onVideo() && location.hash !== from && now!.phase !== 'failed') return cancel();
     if (onVideo()) was = true; else if (was) { if (now!.phase === 'failed') continue; if (bad || v?.error || t - moved < 1500 && !v) fail('Jellyfin closed the player before it started.'); else return cancel(); }
+    if (app && !v && now!.phase === 'asking' && t - heard > 2000 && t - asked > 1500) { asked = t; if (await elsewhere()) return taken(); if (!mine()) return; }
     if (fresh && now!.phase === 'preparing') put({ phase: 'loading' });
     // Ready but standing still: the browser wants a tap first, as iPhones do.
     if (fresh && v.paused && v.readyState >= 3) { stuck ||= t; if (t - stuck > 700 && !nudged) { nudged = true; v.play().catch(e => { if ((e as Error).name === 'NotAllowedError' && mine()) put({ phase: 'tap' }); else nudged = false; }); } } else { stuck = 0; if (now!.phase === 'tap' && v && !v.paused) put({ phase: 'loading' }); }

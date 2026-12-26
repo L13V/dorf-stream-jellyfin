@@ -1,4 +1,5 @@
 // Drives Jellyfin's own player from our controls. The video, conversion, subtitles, progress saving and plugins stay Jellyfin's.
+import { ownPlayer } from './apps';
 import { useEffect, useState } from 'react';
 import type { Item, JellyfinClient, MediaSource } from '@dorf/core';
 import { deliver, isClassic } from './host';
@@ -60,5 +61,5 @@ export const openNative = () => nativeClick('.btnVideoOsdSettings');
 export const isPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
 let turned = false; type Turn = { lock?(o: string): Promise<void>; unlock?(): void };
 /** On a phone a film takes the whole screen and turns sideways, where the browser allows it. */
-export function goSideways() { if (!isPhone() || document.fullscreenElement || !document.documentElement.requestFullscreen) return; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => { turned = true; return (screen.orientation as unknown as Turn).lock?.('landscape'); }).catch(() => {}); }
+export function goSideways() { if (ownPlayer() || !isPhone() || document.fullscreenElement || !document.documentElement.requestFullscreen) return; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => { turned = true; return (screen.orientation as unknown as Turn).lock?.('landscape'); }).catch(() => {}); }
 export function goUpright() { if (!turned) return; turned = false; try { (screen.orientation as unknown as Turn).unlock?.(); } catch { /* it turns back by itself */ } if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }

@@ -18,10 +18,14 @@ export async function doorInfo(): Promise<DoorInfo> {
 }
 export const faceOf = (u: DoorInfo['people'][number]) => (u.PrimaryImageTag ? `${base()}/UserImage?userId=${u.Id}&tag=${u.PrimaryImageTag}&quality=88` : null);
 
+/** The page somebody opened before signing in. Jellyfin notes it too, but a moment too late for quick fingers. */
+let wish = '', used = false;
+export const signedIn = () => { used = true; };
+export function goWished() { const to = wish; wish = ''; if (!to) return; let n = 0; const t = setInterval(() => { if (/^#\/home\/?$/.test(location.hash)) location.hash = to; if (location.hash === to || ++n > 15) clearInterval(t); }, 100); }
 const OWN = 'dorf.door';
 /** Whether our sign-in page should stand here: nobody is signed in, and this is where Jellyfin would ask. */
 export function atDoor(): boolean {
-  try { if (isClassic() || sessionStorage.getItem(OWN) === 'jellyfin') return false; } catch { /* carry on */ } const h = location.hash; if (/^#\/login/.test(h)) return true;
+  try { if (isClassic() || sessionStorage.getItem(OWN) === 'jellyfin') return false; } catch { /* carry on */ } const h = location.hash; if (!used && /^#\/(details|search|movies|tv)\b|^#\/home\?ds=/.test(h)) wish = h; if (/^#\/login/.test(h)) return true;
   if (!/^(#\/?|)$|^#\/(home|details|search|movies|tv)/.test(h)) return false; try { const s = JSON.parse(deviceStore.get('jellyfin_credentials') || '{}').Servers as { AccessToken?: string }[] | undefined; return !s?.some(x => x.AccessToken) && (s?.length ?? 0) < 2; } catch { return false; }
 }
 export const jellyfinDoor = () => { try { sessionStorage.setItem(OWN, 'jellyfin'); } catch { /* only for this moment then */ } dispatchEvent(new Event('dorf:address')); };

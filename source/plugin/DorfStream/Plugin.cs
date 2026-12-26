@@ -26,6 +26,12 @@ public class Settings : BasePluginConfiguration
 
     /// <summary>The Top 10 looks this many days back.</summary>
     public int PopularDays { get; set; } = 60;
+
+    /// <summary>Three letters, such as eng. Every account starts with it for sound and subtitles. Empty leaves accounts alone.</summary>
+    public string StartLanguage { get; set; } = "eng";
+
+    /// <summary>Accounts that have had it, so their own later choice stands.</summary>
+    public string[] LanguageGiven { get; set; } = [];
 }
 
 public class Plugin : BasePlugin<Settings>, IHasWebPages

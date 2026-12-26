@@ -18,6 +18,9 @@ public class Registrator : IPluginServiceRegistrator
         services.AddSingleton<FrameMaker>();
         services.AddSingleton<Popularity>();
         services.AddHostedService(p => p.GetRequiredService<ClipMaker>());
+        services.AddSingleton<Languages>();
+        services.AddHostedService(p => p.GetRequiredService<Languages>());
+        services.AddScoped<MediaBrowser.Controller.Events.IEventConsumer<MediaBrowser.Controller.Events.Authentication.AuthenticationResultEventArgs>, FirstSignIn>();
     }
 }
 
