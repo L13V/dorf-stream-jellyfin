@@ -63,9 +63,9 @@ function press(k: Press, e: KeyboardEvent): boolean {
   const at = focused(), typing = at instanceof HTMLInputElement && at.type !== 'range';
   if (typing && (k === 'left' || k === 'right' || (k === 'back' && e.key === 'Backspace' && at.value))) return false;
   if (film?.(k)) return true;
-  if (k === 'back') { const x = all('.dialog-x').pop(); if (x) { x.click(); return true; } if (all('.pop').length) { const b = all('[aria-expanded=true]').pop(); b?.click(); setTimeout(() => land(b), 30); return true; } if (all('.player').length || here() !== '/') { history.back(); return true; } land(first() ?? stops()[0]); return true; }
+  if (k === 'back') { const x = all('.dialog-x').pop(); if (x) { x.click(); return true; } if (all('.pop').length) { const b = all('[aria-expanded=true]').pop(); b?.click(); setTimeout(() => land(b), 30); return true; } const whole = !all('.player').length && all('[data-all]')[0]; if (whole) { whole.click(); setTimeout(() => land(all('.wall .tile-hit')[0] ?? first()), 120); return true; } if (all('.player').length || here() !== '/') { history.back(); return true; } land(first() ?? stops()[0]); return true; }
   if (at?.matches('.stage')) { if (k === 'left' || k === 'right') { at.dispatchEvent(new CustomEvent('dorf:turn', { detail: k === 'left' ? -1 : 1 })); return true; } if (k === 'down') { const b = all('.hero .actions .btn.accent')[0]; if (b) { b.focus({ preventScroll: true }); return true; } } if (k === 'up') return land(all('.nav nav a.active, .nav nav a')[0]); }
-  // The A-Z slider: up and down slide the list, left or OK goes into it.
+  // The A-Z slider: up and down change the letter, left or OK goes into its titles.
   if (at?.matches('.letters') && k !== 'play' && k !== 'other') { cancelAnimationFrame(raf); if (k !== 'right') at.dispatchEvent(new CustomEvent('dorf:letter', { detail: k === 'up' ? -1 : k === 'down' ? 1 : 0 })); return true; }
   if (k === 'up' && at?.closest('.hero:not(.top) .actions')) return land(all('.stage')[0]);
   if (k === 'down' && at?.closest('.nav') && all('.stage')[0]) return land(all('.stage')[0]);
