@@ -23,7 +23,7 @@ export function Hero({ items, label }: { items: Item[]; label?: string }) {
   useEffect(() => { if (!previews || !seen || away || moving || held || items.length < 2) return; const t = setTimeout(() => setI(x => (x + 1) % items.length), HOLD); return () => clearTimeout(t); }, [i, previews, seen, away, moving, held, items.length]);
   const next = items[(i + 1) % items.length], c = useClient(); usePageMood(it);
   // Once a trailer runs, the feature takes the whole screen and the rows wait just below it. It only changes while you are at the very top, so nothing moves under you.
-  const [grand, setGrand] = useState(wasGrand); useEffect(() => { if (moving && !grand && scrollY < 40 && innerWidth > 860) { wasGrand = true; setGrand(true); } }, [moving, grand]); useEffect(() => { const page = ref.current?.closest('.page'); page?.classList.toggle('grand', grand); }, [grand]);
+  const [grand, setGrand] = useState(wasGrand); useEffect(() => { if (moving && !grand && scrollY < 40 && innerWidth > 860) { wasGrand = true; setGrand(true); } }, [moving, grand]); useEffect(() => { const page = ref.current?.closest('.page'); page?.classList.toggle('grand', grand); if (!grand) return; const t = setTimeout(() => page?.classList.add('bare'), 1100); return () => { clearTimeout(t); page?.classList.remove('bare'); }; }, [grand]);
   const jump = (n: number) => { setI(n); setPart(0); };
   return <section className="hero" ref={ref} aria-roledescription="carousel" aria-label="Featured">
     <HeroArt key={it.Id} it={it} seen={seen} away={away} onMoving={() => setMoving(true)} onTime={setPart} onEnd={() => jump((i + 1) % items.length)} />

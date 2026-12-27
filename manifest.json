@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.9.0.0",
+        "changelog": "Smoother on slower laptops: moving over cards, changing films and playing trailers take a fraction of the work, and look the same. Logos of films appear right away.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.9.0.0.zip",
+        "checksum": "c46b70cd2c62890c9f884669b1316a1f",
+        "timestamp": "2026-12-27T04:03:15Z"
+      },
+      {
         "version": "0.8.1.0",
         "changelog": "A shorter profile menu: the switches for animations and TV mode are only under Settings now. On phones, Back while a film is still loading, or while it plays, goes straight back to its page.",
         "targetAbi": "12.0.0.0",
