@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Captions, ChevronDown, Clapperboard, Download, FilePenLine, Heart, House, KeyRound, LayoutDashboard, LogOut, MonitorPlay, Search, Server, Settings, Smartphone, Tv, Sparkles } from 'lucide-react';
-import { images, type Item, type User } from '@dorf/core';
+import { images, MENU, type Item, type MenuPage, type User } from '@dorf/core';
 import { setClassic, signOut } from '../lib/host';
 import { eventTarget } from '../lib/shadow';
 import { note } from '../lib/timing';
@@ -19,6 +19,7 @@ export function Avatar({ user, size = 32 }: { user: Pick<User, 'Id' | 'Name' | '
 }
 /** Music, live TV, books and photos stay on Jellyfin's own pages. */
 const nativeHref = (v: Item) => ({ music: `#/music?topParentId=${v.Id}&collectionType=music`, livetv: '#/livetv?collectionType=livetv' } as Record<string, string>)[v.CollectionType ?? ''] ?? `#/list?parentId=${v.Id}&serverId=${v.ServerId}`;
+const WHERE: Record<MenuPage, string> = { home: '/', movies: '/movies', shows: '/shows', mylist: '/mylist', requests: '/requests' };
 let told = false;
 export function Nav() {
   const { user, client } = useSession(), quick = useQuery({ queryKey: ['quick'], queryFn: () => client.quickConnectEnabled(), staleTime: 60 * 60_000 }).data, [solid, setSolid] = useState(false), [open, setOpen] = useState(false), [more, setMore] = useState(false), menu = useRef<HTMLDivElement>(null), moreRef = useRef<HTMLDivElement>(null), seerr = useSeerr(), views = useViews().data ?? [], go = useNavigate(), loc = useLocation();
@@ -32,7 +33,7 @@ export function Nav() {
   return <>
     <header className={cx('nav', solid && 'solid')}>
       <Link to="/" className="brand" aria-label="Dorf-Stream home"><img src={asset('wordmark.png')} alt="Dorf-Stream" /></Link>
-      <nav aria-label="Main"><NavLink to="/" end>Home</NavLink><NavLink to="/movies">Movies</NavLink><NavLink to="/shows">Shows</NavLink><NavLink to="/mylist">My List</NavLink>{seerr !== 'off' && <NavLink to="/requests">Requests</NavLink>}
+      <nav aria-label="Main">{(Object.keys(MENU) as MenuPage[]).filter(k => k !== 'requests' || seerr !== 'off').map(k => <NavLink key={k} to={WHERE[k]} end={k === 'home'}>{MENU[k]}</NavLink>)}
         {!!others.length && <div className="more" ref={moreRef}><button aria-expanded={more} onClick={() => setMore(!more)}>More <ChevronDown size={16} /></button>{more && <div className="pop">{others.map(v => external(v.CollectionType) ? <a key={v.Id} href={nativeHref(v)}>{v.Name}</a> : <Link key={v.Id} to={`/library/${v.Id}`}>{v.Name}</Link>)}</div>}</div>}</nav>
       <div className="nav-right"><NavLink to="/search" className="icon" aria-label="Search" title="Search"><Search size={22} /></NavLink>
         <div className="more" ref={menu}><button className="me" aria-expanded={open} aria-label={`Account: ${user.Name}`} onClick={() => setOpen(!open)}><Avatar user={user} /><ChevronDown size={16} /></button>

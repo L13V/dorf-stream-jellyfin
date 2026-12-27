@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Check, Download, Film, Play, RotateCcw } from 'lucide-react';
-import { bytes, images, minutesLeft, qualityBadges, runtime, type Item } from '@dorf/core';
+import { bytes, images, minutesLeft, qualityBadges, runtime, TITLES, type Item } from '@dorf/core';
 import { useClient } from '../lib/session';
 import { titleHref, useItem, useUpNext } from '../lib/data';
 import { Row, Scroller } from '../components/cards';
@@ -28,9 +28,9 @@ export function Title() {
     <Top it={it} />
     <div className="rows">
       {it.Type === 'Series' && <Episodes series={it} />}
-      {!!cast.length && <section className="row"><header><h2 className="row-title">Cast</h2></header><Scroller id="cast">{cast.map((p, i) => <Link key={p.Id + i} to={`/person/${p.Id}`} className="person"><span className="face"><Img src={images.personImage(c, p.Id, p.PrimaryImageTag, 240)} /><i>{p.Name.split(' ').map(x => x[0]).slice(0, 2).join('')}</i></span><b>{p.Name}</b><small>{p.Role}</small></Link>)}</Scroller></section>}
-      {!!extras.data?.length && <section className="row"><header><h2 className="row-title">Extras</h2></header><Scroller id="extras">{extras.data.map(x => <button key={x.Id} onClick={() => play(x)} className="card wide"><span className="card-art"><Img src={images.primary(c, x, 480) ?? images.backdrop(c, it, 480)} /><span className="card-play"><Play size={22} fill="currentColor" /></span></span><span className="card-under"><span><b>{x.Name}</b><small>{runtime(x.RunTimeTicks)}</small></span></span></button>)}</Scroller></section>}
-      <Row title="More like this" items={similar.data} />
+      {!!cast.length && <section className="row"><header><h2 className="row-title">{TITLES.cast}</h2></header><Scroller id="cast">{cast.map((p, i) => <Link key={p.Id + i} to={`/person/${p.Id}`} className="person"><span className="face"><Img src={images.personImage(c, p.Id, p.PrimaryImageTag, 240)} /><i>{p.Name.split(' ').map(x => x[0]).slice(0, 2).join('')}</i></span><b>{p.Name}</b><small>{p.Role}</small></Link>)}</Scroller></section>}
+      {!!extras.data?.length && <section className="row"><header><h2 className="row-title">{TITLES.extras}</h2></header><Scroller id="extras">{extras.data.map(x => <button key={x.Id} onClick={() => play(x)} className="card wide"><span className="card-art"><Img src={images.primary(c, x, 480) ?? images.backdrop(c, it, 480)} /><span className="card-play"><Play size={22} fill="currentColor" /></span></span><span className="card-under"><span><b>{x.Name}</b><small>{runtime(x.RunTimeTicks)}</small></span></span></button>)}</Scroller></section>}
+      <Row title={TITLES.similar} items={similar.data} />
       <NotHere it={it} />
       <About it={it} />
     </div>
@@ -59,7 +59,7 @@ function Episodes({ series }: { series: Item }) {
   const want = sp.get('season') ?? start.current, season = seasons?.find(s => String(s.IndexNumber) === want) ?? seasons?.find(s => (s.IndexNumber ?? 0) > 0) ?? seasons?.[0];
   const eps = useQuery({ queryKey: ['episodes', series.Id, season?.Id], queryFn: () => c.episodes(series.Id, { seasonId: season!.Id }), enabled: !!season, placeholderData: keepPreviousData });
   if (seasons && !seasons.length) return null;
-  return <section className="row episodes"><header><h2 className="row-title">Episodes</h2>{seasons && <div className="season-tabs" role="tablist" aria-label="Seasons">{seasons.map(x => { const n = x.ChildCount ?? 0, seen = x.UserData?.Played ? 1 : n ? 1 - (x.UserData?.UnplayedItemCount ?? n) / n : 0; return <button key={x.Id} role="tab" aria-selected={x.Id === season?.Id} title={`${Math.round(seen * n)} of ${n} watched`} onClick={() => setSp({ season: String(x.IndexNumber ?? 0) }, { replace: true, preventScrollReset: true })}><i style={{ width: `${seen * 100}%` }} /><span>{x.Name}</span><small>{seen >= 1 ? 'Watched' : seen > 0 ? `${Math.round(seen * n)} of ${n}` : `${n} episodes`}</small></button>; })}</div>}</header>
+  return <section className="row episodes"><header><h2 className="row-title">{TITLES.episodes}</h2>{seasons && <div className="season-tabs" role="tablist" aria-label="Seasons">{seasons.map(x => { const n = x.ChildCount ?? 0, seen = x.UserData?.Played ? 1 : n ? 1 - (x.UserData?.UnplayedItemCount ?? n) / n : 0; return <button key={x.Id} role="tab" aria-selected={x.Id === season?.Id} title={`${Math.round(seen * n)} of ${n} watched`} onClick={() => setSp({ season: String(x.IndexNumber ?? 0) }, { replace: true, preventScrollReset: true })}><i style={{ width: `${seen * 100}%` }} /><span>{x.Name}</span><small>{seen >= 1 ? 'Watched' : seen > 0 ? `${Math.round(seen * n)} of ${n}` : `${n} episodes`}</small></button>; })}</div>}</header>
     <div className={cx('ep-grid', eps.isPlaceholderData && 'waiting')}>{eps.data?.map(e => <Episode key={e.Id} it={e} series={series} current={e.Id === next?.Id} />) ?? Array.from({ length: 4 }, (_, i) => <div key={i} className="ep"><div className="card-art skel" /></div>)}</div>{seasons && <MoreSeasons it={series} have={seasons.map(s => s.IndexNumber ?? -1)} />}</section>;
 }
 function Episode({ it, series, current }: { it: Item; series: Item; current: boolean }) {

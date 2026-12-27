@@ -3,31 +3,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import type { JellyfinClient, Page } from '@dorf/core';
+import { ALL_LETTERS, findLetters, LAST_LETTER, letterAt, letterFilled, LETTERS, onlyLetter, spokenLetter, type ListParams, type Page } from '@dorf/core';
 import { useClient } from '../lib/session';
 import { pageScroll } from '../lib/host';
 import { isTv, land } from '../lib/remote';
 import { Poster } from './cards';
 import { Empty, cx } from './ui';
 
-export type Params = Record<string, string | number | boolean | undefined>;
-const SIZE = 60, NEAR = 900, LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], LAST = LETTERS.length - 1, ALL = -1;
-const spoken = (i: number) => (i === 0 ? 'a number or symbol' : LETTERS[i]);
-
-/** Where each letter begins in the list, as positions, with the total at the end. The server counts, so its own order decides ("The Matrix" is under M). */
-async function findLetters(c: JellyfinClient, params: Params, total: number, signal?: AbortSignal) {
-  const starts: number[] = Array(LETTERS.length + 1).fill(0); starts[LETTERS.length] = total; let next = 1;
-  const work = async () => { while (next <= LAST) { const i = next++; starts[i] = (await c.items({ ...params, sortBy: undefined, sortOrder: undefined, nameLessThan: LETTERS[i], limit: 0, fields: undefined, enableImageTypes: undefined }, signal)).TotalRecordCount; } };
-  await Promise.all([work(), work(), work(), work()]); return starts;
-}
-const letterAt = (starts: number[], n: number) => { let i = LAST; while (i > 0 && (starts[i] > n || starts[i] === starts[i + 1])) i--; return i; };
-const filled = (starts: number[], i: number) => starts[i + 1] > starts[i];
+const SIZE = 60, NEAR = 900, LAST = LAST_LETTER, ALL = ALL_LETTERS;
 /** The nearest letter that has titles. */
-function settle(starts: number[], i: number) { for (let d = 0; d <= LAST; d++) for (const j of [i + d, i - d]) if (j >= 0 && j <= LAST && filled(starts, j)) return j; return ALL; }
-/** One letter as a question to the server, for lists in another order than A to Z. */
-const onlyLetter = (i: number): Params => (i === 0 ? { nameLessThan: 'A' } : i === LAST ? { nameStartsWithOrGreater: 'Z' } : { nameStartsWith: LETTERS[i] });
+function settle(starts: number[], i: number) { for (let d = 0; d <= LAST; d++) for (const j of [i + d, i - d]) if (j >= 0 && j <= LAST && letterFilled(starts, j)) return j; return ALL; }
 
-interface Props { id: unknown[]; params: Params; empty?: { title: string; text: string }; /** Show the A–Z slider: always, or only on a list long enough to need it. */ letters?: 'always' | 'long'; /** False when the list is not in A to Z order. */ az?: boolean }
+
+interface Props { id: unknown[]; params: ListParams; empty?: { title: string; text: string }; /** Show the A–Z slider: always, or only on a list long enough to need it. */ letters?: 'always' | 'long'; /** False when the list is not in A to Z order. */ az?: boolean }
 export function Endless(p: Props) { return <Wall key={JSON.stringify(p.id)} {...p} />; }
 
 /** The chosen letter. It is kept in the address, so coming back from a title finds the same list; a quick slide writes it once, at the end. */
@@ -43,7 +31,7 @@ function Wall({ id, params, empty, letters, az = true }: Props) {
 
   // ---------- fetching ----------
   // In A to Z order a letter is simply a stretch of the full list, so nothing new has to be asked. In any other order the server picks the titles out.
-  const from = one && !az ? { ...params, ...onlyLetter(pick) } : params, wanted = Array.from({ length: load[1] - load[0] + 1 }, (_, i) => load[0] + i), ask = (q: Params, p: number) => ({ queryKey: ['grid', ...id, q, p], queryFn: ({ signal }: { signal: AbortSignal }) => c.items({ ...q, startIndex: p * SIZE, limit: SIZE }, signal), staleTime: 5 * 60_000 });
+  const from = one && !az ? { ...params, ...onlyLetter(pick) } : params, wanted = Array.from({ length: load[1] - load[0] + 1 }, (_, i) => load[0] + i), ask = (q: ListParams, p: number) => ({ queryKey: ['grid', ...id, q, p], queryFn: ({ signal }: { signal: AbortSignal }) => c.items({ ...q, startIndex: p * SIZE, limit: SIZE }, signal), staleTime: 5 * 60_000 });
   const extra = from === params ? wanted.filter(p => p > 0) : wanted, pages = useQueries({ queries: [ask(params, 0), ...extra.map(p => ask(from, p))] });
   const first = pages[0], got = new Map<number, Page>(); if (from === params && first.data) got.set(0, first.data); extra.forEach((p, i) => { const d = pages[i + 1].data; if (d) got.set(p, d); });
   if (first.data) known.current = first.data.TotalRecordCount; const all = first.data?.TotalRecordCount ?? known.current;
@@ -72,8 +60,8 @@ function Wall({ id, params, empty, letters, az = true }: Props) {
   if (first.data && !all) return <Empty title={empty?.title ?? 'No matches'} text={empty?.text ?? 'Try removing a filter.'} />;
   const blank = (n: number) => <div key={'s' + n} className="slot"><div className="tile skel" /></div>, lo = view.from * geo.cols, hi = Math.min(total, Math.max(view.to * geo.cols, geo.cols ? 0 : 14)), words = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'}`;
   return <>
-    {all > 0 && <p className="count">{one ? <>{ready && `${words(total)} starting with ${spoken(pick)}`}<button className="btn soft small" data-all onClick={() => setPick(ALL)}>Show all {all.toLocaleString()}</button></> : words(all)}</p>}
-    {ready && one && !total ? <Empty title={`Nothing starting with ${spoken(pick)}`} text="Pick another letter, or show everything." /> : <div ref={grid} className="grid wall" style={rows && ready ? { height: rows * geo.row - geo.gap, paddingTop: view.from * geo.row } : undefined}>
+    {all > 0 && <p className="count">{one ? <>{ready && `${words(total)} starting with ${spokenLetter(pick)}`}<button className="btn soft small" data-all onClick={() => setPick(ALL)}>Show all {all.toLocaleString()}</button></> : words(all)}</p>}
+    {ready && one && !total ? <Empty title={`Nothing starting with ${spokenLetter(pick)}`} text="Pick another letter, or show everything." /> : <div ref={grid} className="grid wall" style={rows && ready ? { height: rows * geo.row - geo.gap, paddingTop: view.from * geo.row } : undefined}>
       {all && ready ? Array.from({ length: Math.max(0, hi - lo) }, (_, i) => { const n = lo + i, k = base + n, it = got.get(Math.floor(k / SIZE))?.Items[k % SIZE]; return it ? <Poster key={k + it.Id} it={it} n={n} /> : blank(k); }) : Array.from({ length: 14 }, (_, n) => blank(n))}
     </div>}
     {letters && all > (letters === 'always' ? 1 : 30) && <Letters starts={starts} pick={pick} here={starts && az && !one ? letterAt(starts, view.at * geo.cols) : ALL} choose={setPick} hold={on => { held.current = on; }} enter={enter} />}
@@ -86,7 +74,7 @@ function Letters({ starts, pick, here, choose, hold, enter }: { starts?: number[
   const under = (y: number) => { const r = ref.current!.getBoundingClientRect(); return Math.max(0, Math.min(N - 1, Math.floor((y - r.top) / r.height * N))) - 1; };
   const go = (j: number) => { if (j === now.current) return; now.current = j; same.current = false; choose(j); };
   const slide = (y: number) => { const i = under(y); setNear(i); if (i === ALL) go(ALL); else if (starts) go(settle(starts, i)); };
-  const step = (d: number) => { if (!starts) return; let j = now.current + d; while (j >= 0 && j <= LAST && !filled(starts, j)) j += d; if (j >= ALL && j <= LAST) { from.current = null; go(j); } };
+  const step = (d: number) => { if (!starts) return; let j = now.current + d; while (j >= 0 && j <= LAST && !letterFilled(starts, j)) j += d; if (j >= ALL && j <= LAST) { from.current = null; go(j); } };
   const act = useRef({ step, enter }); act.current = { step, enter };
   useEffect(() => { const e = ref.current!, f = (x: Event) => { const d = (x as CustomEvent<number>).detail; if (d) act.current.step(d); else act.current.enter(from.current); }; e.addEventListener('dorf:letter', f); return () => e.removeEventListener('dorf:letter', f); }, []);
   const key = (e: React.KeyboardEvent) => { const d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key]; if (d) step(d); else if (e.key === 'Home') go(ALL); else if (e.key === 'End') { if (starts) go(settle(starts, LAST)); } else if (e.key === 'Enter') enter(from.current); else return; e.preventDefault(); e.stopPropagation(); };
@@ -96,7 +84,7 @@ function Letters({ starts, pick, here, choose, hold, enter }: { starts?: number[
   return <div ref={ref} className={cx('letters', busy && 'busy')} role="slider" tabIndex={0} aria-label="Show one letter" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={N - 1} aria-valuenow={pick + 1} aria-valuetext={LETTERS[pick] ?? 'All'}
     onPointerDown={e => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); hold(true); setDown(true); same.current = under(e.clientY) === pick; slide(e.clientY); }} onPointerMove={e => { if (down) slide(e.clientY); else if (e.pointerType === 'mouse') setNear(under(e.clientY)); }} onPointerUp={up} onPointerCancel={() => { same.current = false; setNear(null); up(); }} onPointerLeave={() => setNear(null)}
     onKeyDown={key} onFocus={focus} onBlur={() => { if (keys) { setKeys(false); hold(false); } }}>
-    {['All', ...LETTERS].map((l, n) => { const i = n - 1; return <span key={l} aria-hidden="true" className={cx(i === pick && 'at', i === here && here !== ALL && 'here', i === ALL && 'every', !!starts && i !== ALL && !filled(starts, i) && 'none')} style={{ '--k': spot === null ? 0 : Math.max(0, 1 - Math.abs(i - spot) / 3.2) } as React.CSSProperties}><i>{l}</i></span>; })}
+    {['All', ...LETTERS].map((l, n) => { const i = n - 1; return <span key={l} aria-hidden="true" className={cx(i === pick && 'at', i === here && here !== ALL && 'here', i === ALL && 'every', !!starts && i !== ALL && !letterFilled(starts, i) && 'none')} style={{ '--k': spot === null ? 0 : Math.max(0, 1 - Math.abs(i - spot) / 3.2) } as React.CSSProperties}><i>{l}</i></span>; })}
     {busy && spot !== null && <b aria-hidden="true" className={spot === ALL ? 'every' : undefined} style={{ top: `${(spot + 1.5) / N * 100}%` }}>{LETTERS[spot] ?? 'All'}</b>}
   </div>;
 }

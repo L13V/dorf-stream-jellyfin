@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type R
 import { Link, useLocation } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Info, Play, X } from 'lucide-react';
-import { episodeCode, images, minutesLeft, type Item } from '@dorf/core';
+import { episodeCode, images, minutesLeft, TITLES, type Item } from '@dorf/core';
 import { useClient } from '../lib/session';
 import { fetchSoon } from '../lib/queue';
 import { titleHref, useItem, useItemActions, useUpNext } from '../lib/data';
@@ -99,7 +99,7 @@ export function Row({ title, items, lead, more }: { title: ReactNode; items: Ite
 export function LazyRow({ id, load, min = 4, ...rest }: { id: unknown[]; load(): Promise<Item[]>; min?: number } & Omit<Parameters<typeof Row>[0], 'items'>) { const q = useQuery({ queryKey: ['row', ...id], queryFn: load, staleTime: 10 * 60_000 }); if (q.isError || (q.data && q.data.length < min)) return null; return <Row items={q.data} {...rest} />; }
 
 /** Things in progress: a frame with the title on it, how far along you are, one click to carry on. */
-export function Continue({ items }: { items: Item[] | undefined }) { if (items && !items.length) return null; return <Section title="Continue watching"><Scroller id="continue">{items?.map(i => <ResumeCard key={i.Id} it={i} />) ?? Array.from({ length: 6 }, (_, n) => <div key={n} className="card wide"><div className="card-art skel" /></div>)}</Scroller></Section>; }
+export function Continue({ items }: { items: Item[] | undefined }) { if (items && !items.length) return null; return <Section title={TITLES.continue}><Scroller id="continue">{items?.map(i => <ResumeCard key={i.Id} it={i} />) ?? Array.from({ length: 6 }, (_, n) => <div key={n} className="card wide"><div className="card-art skel" /></div>)}</Scroller></Section>; }
 function ResumeCard({ it }: { it: Item }) {
   const c = useClient(), act = useItemActions(), play = usePlay(), paint = usePaint(it, true, 'scene'), ep = it.Type === 'Episode', left = minutesLeft(it), name = ep ? it.SeriesName ?? it.Name : it.Name, art = images.thumb(c, it, 560), scene = art ?? images.backdrop(c, it, 560) ?? images.primary(c, it, 560);
   return <div className="card wide" style={paint ? vars(paint) : undefined} onMouseEnter={() => mouse() && glow(paint)} onMouseLeave={() => glow(null)} onFocus={e => e.target.matches(':focus-visible') && glow(paint)} onBlur={() => glow(null)}><button className="card-art" onClick={() => play(it)} aria-label={`Play ${name} ${episodeCode(it)}`}><span className="card-name" aria-hidden="true">{name}</span><Img src={scene} />{scene && !art && <><span className="card-shade" />{images.logo(c, it, 260) ? <Img src={images.logo(c, it, 260)} className="card-logo" /> : <span className="card-title">{name}</span>}</>}<span className="card-play"><Play size={24} fill="currentColor" /></span><ProgressBar it={it} /></button>

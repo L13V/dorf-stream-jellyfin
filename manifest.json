@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.9.2.0",
+        "changelog": "The website and the TV app now follow the same rules for what they show. On the website: short ads make way for a real trailer, My List updates at once when you take something off it, and films no longer go missing from Just added when there are too few suggestions.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.9.2.0.zip",
+        "checksum": "45036d1fa107cd201371a906ee887ad0",
+        "timestamp": "2026-12-27T06:34:05Z"
+      },
+      {
         "version": "0.9.1.0",
         "changelog": "TV app 0.6.1: moving through the rows is smoother, above all on small sticks. TVs fetch it by themselves.",
         "targetAbi": "12.0.0.0",

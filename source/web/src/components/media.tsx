@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Eye, EyeOff, Play, Plus, Star, Volume2, VolumeX } from 'lucide-react';
-import { episodeCode, images, minutesLeft, progress, qualityBadges, runtime, years, type Item, type JellyfinClient } from '@dorf/core';
+import { episodeCode, images, logoFit, measureLogo, minutesLeft, progress, qualityBadges, runtime, years, type Item, type JellyfinClient, type Logo } from '@dorf/core';
 import { useClient } from '../lib/session';
 import { wakeFile } from '../lib/host';
 import { fetchSoon } from '../lib/queue';
@@ -32,25 +32,13 @@ export function BigPicture({ it }: { it: Item }) { const c = useClient(), soft =
 const asked = new Set<string>();
 /** Asks for a title's large picture while someone is still looking at its card. */
 export function fetchAhead(c: JellyfinClient, it: Item) { const u = bigUrl(c, it); if (!u || asked.has(u)) return; asked.add(u); fetchSoon(images.backdrop(c, it, 160)); fetchSoon(u); }
-/** A title's logo: its file, its real proportions, and which part of the file the drawing fills (all of it when not given). */
-export interface Mark { src: string; shape: number; x?: number; y?: number; w?: number; h?: number }
-const marks = new Map<string, Promise<Mark | null>>();
-/** Logo files often carry a lot of empty space, and vector ones claim to be tiny. This finds the drawing in a small copy; the file itself is then shown with its empty edge hidden. Saving a cut-out one took a slow computer seconds. */
-function measure(url: string, original = false): Promise<Mark | null> {
-  return new Promise(done => { const im = new Image(); im.onerror = () => done(null); im.onload = () => { const nw = im.naturalWidth || 300, nh = im.naturalHeight || 150; try {
-    // The server turns vector logos into thumbnails; the untouched file is sharp at any size.
-    if (!original && im.naturalWidth < 200) return done(measure(url.replace(/&?(maxWidth|quality)=[^&]*/g, '') + '&format=Svg', true));
-    const w = 300, h = Math.max(8, Math.round(w * nh / nw)), cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { willReadFrequently: true })!; g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data; let l = w, t = h, r = -1, b = -1;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 24) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
-    if (r < l || b < t) return done(null); l = Math.max(0, l - 1); t = Math.max(0, t - 1); const cw = Math.min(w, r + 2) - l, ch = Math.min(h, b + 2) - t; done({ src: url, shape: (cw / w * nw) / (ch / h * nh), x: l / w, y: t / h, w: cw / w, h: ch / h });
-  } catch { done({ src: url, shape: nw / nh }); } }; im.src = url; });
-}
-export const markOf = (url: string) => { if (!marks.has(url)) marks.set(url, measure(url)); return marks.get(url)!; };
+const marks = new Map<string, Promise<Logo | null>>();
+export const markOf = (url: string) => { if (!marks.has(url)) marks.set(url, measureLogo(url, { w: 300 })); return marks.get(url)!; };
 /** The title as artwork when there is a logo, otherwise set in type. Tall and wide logos get the same visual weight. */
 export function TitleArt({ it, width, className, as: As = 'div' }: { it: Item; width?: number; className?: string; as?: 'div' | 'h1' }) {
-  const c = useClient(), src = images.logo(c, it, 900), [m, set] = useState<Mark | null | undefined>(() => markNow(src) ?? undefined), name = it.Type === 'Episode' ? it.SeriesName ?? it.Name : it.Name;
+  const c = useClient(), src = images.logo(c, it, 900), [m, set] = useState<Pick<Logo, 'src' | 'shape'> & Partial<Logo> | null | undefined>(() => markNow(src) ?? undefined), name = it.Type === 'Episode' ? it.SeriesName ?? it.Name : it.Name;
   useEffect(() => { let live = true; set(markNow(src) ?? undefined); if (src) markOf(src).then(x => { if (!live) return; set(x); if (x && width && width >= 900) keepMark(src, x); }); else set(null); return () => { live = false; }; }, [src]);
-  return <As className={cx('title-art', className)} aria-label={name}>{m ? <span className="mark" style={{ '--sq': Math.sqrt(m.shape), aspectRatio: m.shape } as React.CSSProperties}><img src={m.src} alt={name} style={{ width: `${100 / (m.w ?? 1)}%`, height: `${100 / (m.h ?? 1)}%`, left: `${-100 * (m.x ?? 0) / (m.w ?? 1)}%`, top: `${-100 * (m.y ?? 0) / (m.h ?? 1)}%` }} /></span> : m === null && <span className="title-type">{name}</span>}</As>;
+  return <As className={cx('title-art', className)} aria-label={name}>{m ? <span className="mark" style={{ '--sq': Math.sqrt(m.shape), aspectRatio: m.shape } as React.CSSProperties}><img src={m.src} alt={name} style={logoFit(m)} /></span> : m === null && <span className="title-type">{name}</span>}</As>;
 }
 /** Hands over to Jellyfin's own player, so Intro Skipper and the other player extras keep working. */
 export function usePlay() { const c = useClient(); return (it: Item, fromStart = false) => { start(c, it, fromStart).catch(() => toast('Playback did not start. Reload the page and try again.')); }; }

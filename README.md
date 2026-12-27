@@ -12,7 +12,7 @@ Requests need the Jellyfin Enhanced plugin with Seerr set up. The settings page 
 Turn it off for everyone in the plugin's settings, or for one tab with "Classic look" in the account menu. It changes none of Jellyfin's own files.
 
 ## Build
-In `source/app`: `npm install`, then `npx vite build web`. In `source/plugin/DorfStream`: `dotnet build -c Release` (.NET 10).
+In `source`: `npm install`, then `npm run build`. In `source/plugin/DorfStream`: `dotnet build -c Release` (.NET 10).
 
 ## Licence
 GPL-3.0-only, because it builds on Jellyfin's GPL-3.0 libraries. Includes React, TanStack Query, React Router (MIT), Lucide (ISC), and the fonts Hanken Grotesk and Archivo (SIL OFL 1.1). See `THIRD-PARTY.txt`.

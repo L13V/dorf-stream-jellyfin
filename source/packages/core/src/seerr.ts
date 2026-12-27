@@ -46,3 +46,7 @@ export async function seerrDetail(c: JellyfinClient, t: Pick<SeerrTitle, 'id' | 
     seasons: (r.seasons ?? []).filter((s: any) => s.seasonNumber > 0).map((s: any): SeerrSeason => ({ number: s.seasonNumber, name: s.name, episodes: s.episodeCount, status: STATUS[known.get(s.seasonNumber) ?? 1] ?? 'none' })) };
 }
 export const seerrRequest = (c: JellyfinClient, t: SeerrTitle, seasons?: number[]) => c.post(`${P}/request`, { mediaType: t.type, mediaId: t.id, ...(t.type === 'tv' ? { seasons: seasons?.length ? seasons : 'all' } : {}) });
+export const SEERR_LABEL: Record<SeerrStatus, string> = { none: '', requested: 'Requested', processing: 'On its way', partial: 'Partly available', available: 'Available' };
+export const tmdbOf = (it: { ProviderIds?: Record<string, string> }) => { const id = Number(it.ProviderIds?.Tmdb); return id > 0 ? id : 0; };
+/** Why asking for a title did not work, in plain words. */
+export const requestTrouble = (e: unknown) => { const m = String((e as Error)?.message ?? e); return /quota/i.test(m) ? 'You have used all your requests for now.' : /permission|403/i.test(m) ? 'Your account is not allowed to request this.' : 'The request did not go through. Try again.'; };
