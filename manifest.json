@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.11.1.0",
+        "changelog": "Pausing a film always puts the selection on the play button, on the website and in the TV app, so one press goes on. Administrators can choose whom a device is signed in as when they enter its Quick Connect code.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.11.1.0.zip",
+        "checksum": "033f0cfc63414ae9daba225dbd613199",
+        "timestamp": "2026-12-27T18:22:35Z"
+      },
+      {
         "version": "0.11.0.0",
         "changelog": "Ready for the TV app on LG TVs. Trailers from YouTube also play in TV apps that are installed from a file, by way of a small page on your own server. On TVs with Google TV or Android TV, films from 4K discs with two layers of Dolby Vision are sent in a form those TVs can show.",
         "targetAbi": "12.0.0.0",

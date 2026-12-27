@@ -52,7 +52,10 @@ export class JellyfinClient {
   quickConnectStart() { return this.post<{ Code: string; Secret: string }>('/QuickConnect/Initiate'); }
   quickConnectState(secret: string) { return this.get<{ Authenticated: boolean }>('/QuickConnect/Connect', { secret }); }
   async quickConnectFinish(secret: string) { return this.accept(await this.post('/Users/AuthenticateWithQuickConnect', { Secret: secret })); }
-  approveQuickConnect(code: string) { return this.post<boolean>('/QuickConnect/Authorize', undefined, { code, userId: this.userId }); }
+  /** An administrator can let a device in as anyone; Jellyfin refuses it for everybody else. */
+  approveQuickConnect(code: string, userId = this.userId) { return this.post<boolean>('/QuickConnect/Authorize', undefined, { code, userId }); }
+  /** Every account of the server. Administrators only. */
+  accounts() { return this.get<User[]>('/Users'); }
   async signOut() { try { await this.post('/Sessions/Logout'); } finally { this.session = null; } }
   saveConfig(config: UserConfig) { return this.post('/Users/Configuration', config, { userId: this.userId }); }
   changePassword(current: string, next: string) { return this.post('/Users/Password', { CurrentPw: current, NewPw: next }, { userId: this.userId }); }

@@ -91,6 +91,8 @@ function Controls({ v, now, refresh }: { v: HTMLVideoElement; now: Now; refresh(
     if (!shown) { if (k === 'ok') toggle(); wake(); setTimeout(() => land(mainKey()), 0); return true; }
     wake(); if (k === 'ok' && bar) { toggle(); return true; } if (!on?.closest('.ctl')) { land(mainKey()); return k !== 'ok'; } return false; };
     setFilmKeys(f); return () => setFilmKeys(null); });
+  // Pausing puts the selection on play, whatever paused the film (a click, a key, a remote, another device). An open menu keeps it.
+  useEffect(() => { if (touch || panel) return; const f = () => { wake(); const from = focused(); let n = 0; const go = () => { const b = mainKey(); if (!v.paused || v.ended || v.seeking || !b || (n && focused() !== from)) return; if (isTv()) land(b); else b.focus({ preventScroll: true }); if (focused() !== b && n++ < 20) setTimeout(go, 30); }; setTimeout(go, 60); }; v.addEventListener('pause', f); return () => v.removeEventListener('pause', f); }, [v, touch, panel, wake]);
   useEffect(() => { if (isTv() && panel) setTimeout(() => land(box.current?.querySelector<HTMLElement>('.sheet [aria-current=true], .sheet-body [aria-pressed=true], .sheet-body button')), 250); }, [panel]);
   useEffect(() => { if (isTv() && nextUp) setTimeout(() => land(box.current?.querySelector<HTMLElement>('.next-card .btn.accent')), 80); }, [!!nextUp]); // eslint-disable-line
   const chapters = useMemo(() => chaptersOf(it, total), [it, total]), here = chapters.find(p => t >= p.a && t < p.b), toggle2 = (p: Panel) => { if (p === 'tracks' || p === 'tune') refresh(); setPanel(o => (o === p ? null : p)); };

@@ -18,7 +18,7 @@ export interface Item {
 }
 export interface Page { Items: Item[]; TotalRecordCount: number; StartIndex: number }
 export interface UserConfig { AudioLanguagePreference?: string; SubtitleLanguagePreference?: string; SubtitleMode?: string; PlayDefaultAudioTrack?: boolean; EnableNextEpisodeAutoPlay?: boolean; [k: string]: unknown }
-export interface User { Id: string; Name: string; ServerId?: string; PrimaryImageTag?: string; HasPassword?: boolean; HasConfiguredPassword?: boolean; Configuration?: UserConfig; Policy?: { IsAdministrator?: boolean; /** Who checks the password: Jellyfin itself, or a plugin such as LDAP or single sign-on. */ AuthenticationProviderId?: string; EnableContentDownloading?: boolean; MaxParentalRating?: number } }
+export interface User { Id: string; Name: string; ServerId?: string; PrimaryImageTag?: string; HasPassword?: boolean; HasConfiguredPassword?: boolean; Configuration?: UserConfig; Policy?: { IsAdministrator?: boolean; IsDisabled?: boolean; /** Who checks the password: Jellyfin itself, or a plugin such as LDAP or single sign-on. */ AuthenticationProviderId?: string; EnableContentDownloading?: boolean; MaxParentalRating?: number } }
 export interface ServerInfo { ServerName: string; Version: string; Id: string; StartupWizardCompleted?: boolean }
 export interface Segment { Id: string; Type: 'Intro' | 'Outro' | 'Recap' | 'Preview' | 'Commercial' | string; StartTicks: number; EndTicks: number }
 /** What the companion plugin says it can do. Absent when the plugin is not installed. */
