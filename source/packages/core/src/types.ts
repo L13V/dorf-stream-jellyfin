@@ -22,5 +22,5 @@ export interface User { Id: string; Name: string; ServerId?: string; PrimaryImag
 export interface ServerInfo { ServerName: string; Version: string; Id: string; StartupWizardCompleted?: boolean }
 export interface Segment { Id: string; Type: 'Intro' | 'Outro' | 'Recap' | 'Preview' | 'Commercial' | string; StartTicks: number; EndTicks: number }
 /** What the companion plugin says it can do. Absent when the plugin is not installed. */
-export interface Companion { version: string; previews: boolean; popular: boolean; youtube?: boolean; trailers?: boolean; classicUrl: string; ssoProviders: { name: string; url: string }[]; serverName?: string }
+export interface Companion { version: string; previews: boolean; popular: boolean; youtube?: boolean; /** Has a page through which an installed TV app reaches YouTube. */ tubePage?: boolean; trailers?: boolean; classicUrl: string; ssoProviders: { name: string; url: string }[]; serverName?: string }
 export const TICKS = 10_000_000;

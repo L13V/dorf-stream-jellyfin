@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.11.0.0",
+        "changelog": "Ready for the TV app on LG TVs. Trailers from YouTube also play in TV apps that are installed from a file, by way of a small page on your own server. On TVs with Google TV or Android TV, films from 4K discs with two layers of Dolby Vision are sent in a form those TVs can show.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.11.0.0.zip",
+        "checksum": "a0cd87bded17b4c6b6f097312cd77d1c",
+        "timestamp": "2026-12-27T17:53:09Z"
+      },
+      {
         "version": "0.10.0.0",
         "changelog": "Anime has its own page on the website and the TV app. A library with \"anime\" in its name gets a place in the menu, with its films and shows together. They are still in Movies and Shows too. Without such a library, titles marked as anime make up the page. The settings page of the plugin opens at once when you go to it directly.",
         "targetAbi": "12.0.0.0",

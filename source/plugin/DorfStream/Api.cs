@@ -22,7 +22,7 @@ public static class WebFiles
 
     public static Stream? Open(string path) => Self.GetManifestResourceStream("web/" + path);
 
-    public static string TypeOf(string path) => Path.GetExtension(path) switch { ".js" => "text/javascript", ".css" => "text/css", ".png" => "image/png", ".svg" => "image/svg+xml", ".woff2" => "font/woff2", _ => "application/octet-stream" };
+    public static string TypeOf(string path) => Path.GetExtension(path) switch { ".js" => "text/javascript", ".html" => "text/html; charset=utf-8", ".css" => "text/css", ".png" => "image/png", ".svg" => "image/svg+xml", ".woff2" => "font/woff2", _ => "application/octet-stream" };
 }
 
 [ApiController]
@@ -69,7 +69,7 @@ public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, 
     public ActionResult Info()
     {
         var s = Plugin.Instance!.Configuration;
-        return Ok(new { version = Plugin.Instance.Version.ToString(), previews = s.PreviewSource == "clips", popular = true, youtube = s.AllowYouTube, trailers = s.PreviewSource != "none", classicUrl = string.Empty, ssoProviders = Array.Empty<object>() });
+        return Ok(new { version = Plugin.Instance.Version.ToString(), previews = s.PreviewSource == "clips", popular = true, youtube = s.AllowYouTube, tubePage = WebFiles.Open("tv/tube.html") is not null, trailers = s.PreviewSource != "none", classicUrl = string.Empty, ssoProviders = Array.Empty<object>() });
     }
 
     /// <summary>A title's clip, or 404 (and the clip is queued) when there is none yet.</summary>
