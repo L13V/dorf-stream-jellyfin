@@ -27,7 +27,7 @@ public static class WebFiles
 
 [ApiController]
 [Route("DorfStream")]
-public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, Popularity popularity, ClipMaker clips, FrameMaker frames, MediaBrowser.Common.Configuration.IConfigurationManager config, MediaBrowser.Controller.Drawing.IImageProcessor images) : ControllerBase
+public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, Popularity popularity, ClipMaker clips, FrameMaker frames, MediaBrowser.Common.Configuration.IConfigurationManager config, MediaBrowser.Controller.Drawing.IImageProcessor images, Health health, Report report) : ControllerBase
 {
     private static readonly object DoorLock = new();
     private static object[] _door = [];
@@ -108,6 +108,16 @@ public class Api(ILibraryManager library, IUserManager users, IDtoService dtos, 
         var options = new DtoOptions(false) { Fields = [ItemFields.Overview, ItemFields.Genres, ItemFields.PrimaryImageAspectRatio, ItemFields.ChildCount, ItemFields.DateCreated, ItemFields.ProviderIds, ItemFields.RemoteTrailers, ItemFields.LocalTrailerCount], EnableUserData = true, EnableImages = true, ImageTypeLimit = 1 };
         return Ok(dtos.GetBaseItemDtos(list, options, user));
     }
+
+    /// <summary>How busy the machine is, and was in the last hour.</summary>
+    [HttpGet("Health")]
+    [Authorize(Policy = "RequiresElevation")]
+    public ActionResult Machine() => Ok(health.Now());
+
+    /// <summary>What the library is made of. The first one takes a moment and is made in the background.</summary>
+    [HttpGet("Report")]
+    [Authorize(Policy = "RequiresElevation")]
+    public ActionResult Library([FromQuery] bool again = false) => Ok(report.Get(again));
 
     [HttpGet("Clips")]
     [Authorize(Policy = "RequiresElevation")]

@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.12.0.0",
+        "changelog": "A dashboard of its own for administrators: who is watching right now, what needs attention, how busy the machine is, what was watched, and every setting of the server with a search. People, devices, libraries, playback, live TV, network, tasks, plugins, backups, access keys and logs all have a page, on phones too. Jellyfin's own dashboard stays one click away.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.12.0.0.zip",
+        "checksum": "eacd75c179dbab0b742ce8f51afbfa22",
+        "timestamp": "2026-12-27T18:52:11Z"
+      },
+      {
         "version": "0.11.1.0",
         "changelog": "Pausing a film always puts the selection on the play button, on the website and in the TV app, so one press goes on. Administrators can choose whom a device is signed in as when they enter its Quick Connect code.",
         "targetAbi": "12.0.0.0",

@@ -31,6 +31,7 @@ import { Title } from './pages/title';
 import { Search } from './pages/search';
 import { Requests } from './pages/requests';
 import { Settings } from './pages/settings';
+import { AdminDoor } from './pages/admin';
 
 const queries = () => new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status < 500) } } });
 /** If anything of ours breaks, step aside and let Jellyfin show its own page. */
@@ -40,7 +41,7 @@ class Safety extends Component<{ children: ReactNode }, { bad: boolean }> { stat
 const fresh = (client: JellyfinClient) => { client.onItem = remember; const qc = queries(); restore(qc, client.userId); return { client, qc }; };
 function Signed({ who, path, film, page, on, onFail }: { who: { client: JellyfinClient; qc: QueryClient }; path: string; film: boolean; page: boolean; on: boolean; onFail(): void }) {
   return <QueryClientProvider client={who.qc}><SessionProvider key={who.client.session!.token} client={who.client} onFail={onFail} wait={<div className="fill"><Spinner big /></div>}>{on && <HashRouter path={path}><div className="sky" ref={skyRef} /><Nav /><main><Routes>
-    <Route path="/" element={<Home />} /><Route path="/movies" element={<Browse key="m" type="Movie" />} /><Route path="/shows" element={<Browse key="s" type="Series" />} /><Route path="/anime" element={<Browse key="a" type="Anime" />} /><Route path="/mylist" element={<MyList />} /><Route path="/genre/:name" element={<Genre />} /><Route path="/library/:id" element={<Library />} /><Route path="/title/:id" element={<Title />} /><Route path="/search" element={<Search />} /><Route path="/requests" element={<Requests />} /><Route path="/settings/:page?" element={<Settings />} /><Route path="*" element={<div className="fill"><Empty title="That page does not exist" /></div>} />
+    <Route path="/" element={<Home />} /><Route path="/movies" element={<Browse key="m" type="Movie" />} /><Route path="/shows" element={<Browse key="s" type="Series" />} /><Route path="/anime" element={<Browse key="a" type="Anime" />} /><Route path="/mylist" element={<MyList />} /><Route path="/genre/:name" element={<Genre />} /><Route path="/library/:id" element={<Library />} /><Route path="/title/:id" element={<Title />} /><Route path="/search" element={<Search />} /><Route path="/requests" element={<Requests />} /><Route path="/settings/:page?" element={<Settings />} /><Route path="/admin/*" element={<AdminDoor />} /><Route path="*" element={<div className="fill"><Empty title="That page does not exist" /></div>} />
   </Routes></main></HashRouter>}{film && <Player page={page} />}<Toasts /></SessionProvider></QueryClientProvider>;
 }
 function App() {
@@ -89,6 +90,6 @@ function start() {
   // Drawn at once, before Jellyfin's own code gets its turn.
   flushSync(() => createRoot(app).render(<StrictMode><Safety><App /></Safety></StrictMode>)); endBoot();
   // The way back from the classic page.
-  const back = document.createElement('button'); back.id = 'dorf-back'; back.textContent = 'Back to the new look'; back.onclick = () => { setClassic(false); }; const sync = () => { const show = isClassic() && /^#\/(home|details|search|movies|tv)/.test(location.hash); if (show && !back.isConnected) document.body.appendChild(back); if (!show) back.remove(); }; addEventListener('dorf:address', sync); sync();
+  const back = document.createElement('button'); back.id = 'dorf-back'; back.textContent = 'Back to the new look'; back.onclick = () => { if (isClassic()) setClassic(false); else location.hash = /configurationpage/.test(location.hash) ? '#/dashboard/plugins' : /livetv/.test(location.hash) ? '#/dashboard/livetv' : '#/dashboard'; }; const sync = () => { const theirs = !isClassic() && /^#\/(configurationpage|dashboard|metadata)/.test(location.hash) && toPath(location.hash) === null, show = theirs || (isClassic() && /^#\/(home|details|search|movies|tv|dashboard)/.test(location.hash)); back.textContent = theirs ? 'Back to the dashboard' : 'Back to the new look'; if (show && !back.isConnected) document.body.appendChild(back); if (!show) back.remove(); }; addEventListener('dorf:address', sync); sync();
 }
 if (document.body) start(); else addEventListener('DOMContentLoaded', start);

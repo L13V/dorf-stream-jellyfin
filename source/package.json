@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "check": "tsc -p web --noEmit",
-    "build": "vite build web"
+    "build": "vite build web && vite build web -c web/vite.admin.ts"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",

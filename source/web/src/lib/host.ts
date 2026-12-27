@@ -20,7 +20,7 @@ export function hostClient(): JellyfinClient | null {
   if (a && token && userId) { const d = { name: a.appName?.() || 'Jellyfin Web', version: a.appVersion?.() || '0', device: a.deviceName?.() || 'Browser', id: a.deviceId() }; store.set(WHO, JSON.stringify(d)); return make(a.serverAddress(), a.serverId?.() ?? '', userId, token, d); }
   // Jellyfin itself is still starting. Its saved sign-in is enough to show our pages meanwhile. When someone signs out, Jellyfin clears it.
   try {
-    const all = JSON.parse(store.get('jellyfin_credentials') || '{}').Servers as { Id: string; UserId?: string; AccessToken?: string }[] | undefined, s = all?.length === 1 ? all[0] : undefined; if (!s?.AccessToken || !s.UserId || store.get('enableAutoLogin') === 'false' || !/^(#\/?|)$|^#\/(home|details|search|movies|tv|video|mypreferences\w+|userprofile|quickconnect)/.test(location.hash)) return null;
+    const all = JSON.parse(store.get('jellyfin_credentials') || '{}').Servers as { Id: string; UserId?: string; AccessToken?: string }[] | undefined, s = all?.length === 1 ? all[0] : undefined; if (!s?.AccessToken || !s.UserId || store.get('enableAutoLogin') === 'false' || !/^(#\/?|)$|^#\/(home|details|search|movies|tv|video|mypreferences\w+|userprofile|quickconnect|dashboard|configurationpage\?name=Dorf-Stream)/.test(location.hash)) return null;
     const id = store.get('_deviceId2'), d = JSON.parse(store.get(WHO) || 'null') ?? (id && { name: 'Jellyfin Web', version: '12', device: 'Browser', id }); if (d) return make(location.origin + location.pathname.replace(/\/web\/.*$/, ''), s.Id, s.UserId, s.AccessToken, d);
   } catch { /* wait for Jellyfin */ }
   return null;
@@ -65,12 +65,19 @@ export async function askServerToPlay(c: JellyfinClient, itemId: string, ticks: 
 // ---------- addresses ----------
 // Every page of ours is a real Jellyfin address, so the back button, bookmarks and shared links keep working.
 const SETTINGS: Record<string, string> = { '/mypreferencesmenu': '/settings', '/userprofile': '/settings/profile', '/mypreferencesplayback': '/settings/playback', '/mypreferencessubtitles': '/settings/subtitles', '/quickconnect': '/settings/quick', '/mypreferencesdisplay': '/settings/display', '/mypreferenceshome': '/settings/home', '/mypreferencescontrols': '/settings/controls' };
+// The dashboard. Every page of Jellyfin's own leads to ours, except adding a tuner or a TV guide, and the settings pages that other plugins bring.
+const ADMIN: Record<string, string> = { '/dashboard': '/admin', '/dashboard/activity': '/admin/activity', '/dashboard/users': '/admin/people', '/dashboard/users/add': '/admin/people/new', '/dashboard/devices': '/admin/devices', '/dashboard/libraries': '/admin/libraries', '/dashboard/libraries/display': '/admin/libraries/all', '/dashboard/libraries/metadata': '/admin/libraries/all', '/dashboard/libraries/nfo': '/admin/libraries/all', '/dashboard/playback/transcoding': '/admin/playback', '/dashboard/playback/streaming': '/admin/playback', '/dashboard/playback/resume': '/admin/playback', '/dashboard/playback/trickplay': '/admin/playback', '/dashboard/livetv': '/admin/livetv', '/dashboard/livetv/recordings': '/admin/livetv', '/dashboard/recordings': '/admin/livetv', '/dashboard/tasks': '/admin/tasks', '/dashboard/plugins': '/admin/plugins', '/dashboard/plugins/repositories': '/admin/plugins/sources', '/dashboard/settings': '/admin/server', '/dashboard/branding': '/admin/branding', '/dashboard/networking': '/admin/network', '/dashboard/keys': '/admin/keys', '/dashboard/logs': '/admin/logs', '/dashboard/backups': '/admin/backups' };
+function adminPath(page: string, s: URLSearchParams): string | null {
+  if (page === '/configurationpage') return s.get('name') === 'Dorf-Stream' ? '/admin/dorf' : null; const id = s.get('userId') ?? /^\/dashboard\/users\/([\da-f-]{32,36})(\/|$)/i.exec(page)?.[1], find = s.get('find'), q = find ? '?find=' + encodeURIComponent(find) : '';
+  if (id && page.startsWith('/dashboard/users')) return `/admin/people/${id.replace(/-/g, '')}`; if (ADMIN[page]) return ADMIN[page] + q; if (/^\/dashboard\/tasks\//.test(page)) return '/admin/tasks'; if (/^\/dashboard\/plugins\//.test(page)) return '/admin/plugins'; if (/^\/dashboard\/logs\//.test(page)) return `/admin/logs?file=${encodeURIComponent(page.slice(16))}`; return null;
+}
+function adminHash(p: string, q: string): string | null { if (p === '/admin/dorf' && !q) return '#/configurationpage?name=Dorf-Stream'; const person = /^\/admin\/people\/([\da-f]{32})$/.exec(p); if (person && !q) return `#/dashboard/users/${person[1]}/profile`; const own = Object.keys(ADMIN).find(k => ADMIN[k] === p); return own && (!q || /^find=[^&]*$/.test(q)) ? '#' + own + (q ? '?' + q : '') : null; }
 /** An administrator can open these pages for someone else. Those stay Jellyfin's. */
 const mine = (id: string | null) => { if (!id) return true; const me = host.ApiClient?.getCurrentUserId?.(); if (me) return me === id; try { return JSON.parse(store.get('jellyfin_credentials') || '{}').Servers?.some((s: { UserId?: string }) => s.UserId === id) ?? false; } catch { return false; } };
 export function toHash(path: string): string {
   const [p, q = ''] = path.split('?'), title = /^\/title\/([\w-]+)$/.exec(p) ?? /^\/person\/([\w-]+)$/.exec(p) ?? /^\/collection\/([\w-]+)$/.exec(p);
   if (p === '/') return '#/home'; const own = Object.keys(SETTINGS).find(k => SETTINGS[k] === p); if (own) return '#' + own + (q ? '?' + q : '');
-  if (title) return `#/details?id=${title[1]}${q ? '&' + q : ''}`;
+  const admin = p.startsWith('/admin') && adminHash(p, q); if (admin) return admin; if (title) return `#/details?id=${title[1]}${q ? '&' + q : ''}`;
   return `#/home?ds=${encodeURIComponent(path)}`;
 }
 /** Jellyfin opens an anime library as movies or shows; its address then has to lead to our Anime page. */
@@ -82,7 +89,8 @@ export function toPath(hash: string): string | null {
   if (page === '/home') { const ds = s.get('ds'); return ds?.startsWith('/') ? ds : s.get('tab') === '1' ? '/mylist' : '/'; }
   if (page === '/details') { const id = s.get('id'), season = s.get('season'); return id ? `/title/${id}${season ? '?season=' + season : ''}` : null; }
   if (page === '/search') return `/search${s.get('query') ? '?q=' + encodeURIComponent(s.get('query')!) : ''}`;
-  if (SETTINGS[page]) return mine(s.get('userId')) ? SETTINGS[page] + (s.get('code') ? '?code=' + encodeURIComponent(s.get('code')!) : '') : null;
+  if (SETTINGS[page]) return mine(s.get('userId')) ? SETTINGS[page] + (['code', 'for'].filter(k => s.get(k)).map((k, i) => `${i ? '&' : '?'}${k}=${encodeURIComponent(s.get(k)!)}`).join('')) : null;
+  if (page.startsWith('/dashboard') || page === '/configurationpage') return adminPath(page, s);
   if (page === '/movies' || page === '/tv') return isAnimeLibrary(s.get('topParentId')) ? '/anime' : page === '/tv' ? '/shows' : '/movies';
   return null;
 }
