@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { ask, HOME_ROWS, images, TITLES, type HomeRow, type Item, type JellyfinClient } from '@dorf/core';
+import { ask, HOME_ROWS, images, TITLES, type HomeRow, type Item, type JellyfinClient, type Shelf } from '@dorf/core';
 import { useClient } from '../lib/session';
-import { useCompanion, useContinue, useFeatured, useHome, useViews } from '../lib/data';
+import { useAnime, useCompanion, useContinue, useFeatured, useHome, useViews } from '../lib/data';
 import { Continue, Panels, Row, Section, Strip } from '../components/cards';
 import { GenreExplorer } from '../components/genres';
 import { Hero } from '../components/hero';
@@ -10,15 +10,15 @@ import { fetchAhead } from '../components/media';
 import { fetchSoon } from '../lib/queue';
 import { Empty, Spinner } from '../components/ui';
 
-/** Has the Movies or Shows page ready before anyone opens it. */
-export function readyBrowse(c: JellyfinClient, qc: QueryClient, type: 'Movie' | 'Series') {
+/** Has the Movies, Shows or Anime page ready before anyone opens it. */
+export function readyBrowse(c: JellyfinClient, qc: QueryClient, type: Shelf) {
   void qc.prefetchQuery(ask.featured(c, type)).then(() => { const it = qc.getQueryData<Item[]>(['featured', type])?.[0]; if (it) { fetchSoon(images.backdrop(c, it, 160)); fetchAhead(c, it); } });
   void qc.prefetchQuery(ask.best(c, type)); void qc.prefetchQuery(ask.newest(c, type)); void qc.prefetchQuery(ask.genres(c, type));
 }
 
 export function Home() {
-  const plugin = useCompanion(), top = useFeatured(), cont = useContinue(), home = useHome(top.data).data, views = useViews().data; const c = useClient(), qc = useQueryClient(), ready = !!home;
-  useEffect(() => { if (!ready) return; const t = setTimeout(() => { readyBrowse(c, qc, 'Movie'); setTimeout(() => readyBrowse(c, qc, 'Series'), 700); }, 2600); return () => clearTimeout(t); }, [ready, c, qc]);
+  const plugin = useCompanion(), top = useFeatured(), cont = useContinue(), home = useHome(top.data).data, views = useViews().data, anime = !!useAnime()?.has; const c = useClient(), qc = useQueryClient(), ready = !!home;
+  useEffect(() => { if (!ready) return; const t = setTimeout(() => { readyBrowse(c, qc, 'Movie'); setTimeout(() => readyBrowse(c, qc, 'Series'), 700); if (anime) setTimeout(() => readyBrowse(c, qc, 'Anime'), 1400); }, 2600); return () => clearTimeout(t); }, [ready, anime, c, qc]);
   if (top.isPending) return <div className="fill"><Spinner big /></div>;
   if (!top.data?.length && !cont.data?.length && !views?.length) return <Empty title="Nothing here yet" text="Your server has no movies or shows this profile can see." />;
   const rows: Record<HomeRow, () => ReactNode> = {

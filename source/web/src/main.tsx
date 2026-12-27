@@ -40,7 +40,7 @@ class Safety extends Component<{ children: ReactNode }, { bad: boolean }> { stat
 const fresh = (client: JellyfinClient) => { client.onItem = remember; const qc = queries(); restore(qc, client.userId); return { client, qc }; };
 function Signed({ who, path, film, page, on, onFail }: { who: { client: JellyfinClient; qc: QueryClient }; path: string; film: boolean; page: boolean; on: boolean; onFail(): void }) {
   return <QueryClientProvider client={who.qc}><SessionProvider key={who.client.session!.token} client={who.client} onFail={onFail} wait={<div className="fill"><Spinner big /></div>}>{on && <HashRouter path={path}><div className="sky" ref={skyRef} /><Nav /><main><Routes>
-    <Route path="/" element={<Home />} /><Route path="/movies" element={<Browse key="m" type="Movie" />} /><Route path="/shows" element={<Browse key="s" type="Series" />} /><Route path="/mylist" element={<MyList />} /><Route path="/genre/:name" element={<Genre />} /><Route path="/library/:id" element={<Library />} /><Route path="/title/:id" element={<Title />} /><Route path="/search" element={<Search />} /><Route path="/requests" element={<Requests />} /><Route path="/settings/:page?" element={<Settings />} /><Route path="*" element={<div className="fill"><Empty title="That page does not exist" /></div>} />
+    <Route path="/" element={<Home />} /><Route path="/movies" element={<Browse key="m" type="Movie" />} /><Route path="/shows" element={<Browse key="s" type="Series" />} /><Route path="/anime" element={<Browse key="a" type="Anime" />} /><Route path="/mylist" element={<MyList />} /><Route path="/genre/:name" element={<Genre />} /><Route path="/library/:id" element={<Library />} /><Route path="/title/:id" element={<Title />} /><Route path="/search" element={<Search />} /><Route path="/requests" element={<Requests />} /><Route path="/settings/:page?" element={<Settings />} /><Route path="*" element={<div className="fill"><Empty title="That page does not exist" /></div>} />
   </Routes></main></HashRouter>}{film && <Player page={page} />}<Toasts /></SessionProvider></QueryClientProvider>;
 }
 function App() {
@@ -64,8 +64,10 @@ function App() {
   if (!on && !film) return null;
   return <Signed who={who!} path={path!} film={film} page={page} on={on} onFail={() => { setFailed(true); syncHost(); }} />;
 }
+/** An address that Jellyfin shows by itself: the dashboard, the settings of a plugin, music, live TV. Signing in and films have screens of ours. */
+const jellyfins = () => /^#\/?\w/.test(location.hash) && toPath(location.hash) === null && !/^#\/?(login|startup|video)\b/i.test(location.hash);
 /** Takes away the first screen the plugin put into the page, once ours or Jellyfin's stands in its place. */
-function endBoot(now = false) { const html = document.documentElement; if (!html.classList.contains('dorf-boot')) return; const t0 = Date.now(), look = () => { if (now || html.classList.contains('dorf-on') || html.classList.contains('dorf-player') || isClassic() || /^#\/(selectserver|forgotpassword|wizard|addserver|dashboard)/.test(location.hash) || (/^#\/(mypreferences|userprofile)/.test(location.hash) && toPath(location.hash) === null) || Date.now() - t0 > 12_000) { html.classList.remove('dorf-boot'); document.getElementById('dorf-boot')?.remove(); } else setTimeout(look, 30); }; look(); }
+function endBoot(now = false) { const html = document.documentElement; if (!html.classList.contains('dorf-boot')) return; const t0 = Date.now(), look = () => { if (now || html.classList.contains('dorf-on') || html.classList.contains('dorf-player') || isClassic() || jellyfins() || Date.now() - t0 > 12_000) { html.classList.remove('dorf-boot'); document.getElementById('dorf-boot')?.remove(); } else setTimeout(look, 30); }; look(); }
 function start() {
   if (document.getElementById('dorf-root')) return;
   // A sign-in service opens Jellyfin in a hidden frame for a moment. Nothing of ours is needed there.

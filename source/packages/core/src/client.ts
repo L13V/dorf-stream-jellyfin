@@ -1,9 +1,10 @@
 import type { Platform } from './platform';
+import { findShelves, genresOn, itemsOn, ratingsOn, type Shelves } from './shelves';
 import type { Companion, Item, Page, Segment, ServerInfo, User, UserConfig } from './types';
 
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 export interface Session { server: string; serverId: string; userId: string; userName: string; token: string }
-type Params = Record<string, string | number | boolean | undefined | null | string[]>;
+export type Params = Record<string, string | number | boolean | undefined | null | string[]>;
 
 export const CARD_FIELDS = 'Overview,Genres,PrimaryImageAspectRatio,ChildCount,RecursiveItemCount,DateCreated,ProviderIds,RemoteTrailers,LocalTrailerCount';
 export const DETAIL_FIELDS = CARD_FIELDS + ',People,Studios,Taglines,Chapters,Trickplay,MediaSources,MediaStreams,Tags,ExternalUrls,CanDownload,Status,EndDate';
@@ -62,8 +63,13 @@ export class JellyfinClient {
   async loadCompanion() { try { const c = await this.get<Companion>('/DorfStream/Info'); this.companion = c && typeof c === 'object' ? c : null; } catch { this.companion = null; } return this.companion; }
 
   // ---------- library ----------
-  views() { return this.get<Page>('/UserViews', { userId: this.userId }).then(r => r.Items); }
-  items(params: Params, signal?: AbortSignal) { return this.get<Page>('/Items', { userId: this.userId, recursive: true, fields: CARD_FIELDS, imageTypeLimit: 1, enableImageTypes: 'Primary,Backdrop,Logo,Thumb', ...params }, signal); }
+  views(hidden?: boolean) { return this.get<Page>('/UserViews', { userId: this.userId, includeHidden: hidden }).then(r => r.Items); }
+  private found: { at: number; who: string; shelves: Promise<Shelves> } | null = null;
+  /** Where the anime is. Asked once in a while; the menu and the Anime page need it. */
+  shelves() { const f = this.found; if (f && f.who === this.userId && Date.now() - f.at < 10 * 60_000) return f.shelves; const shelves = findShelves(this); this.found = { at: Date.now(), who: this.userId, shelves }; shelves.catch(() => { if (this.found?.shelves === shelves) this.found = null; }); return shelves; }
+  /** `shelf` keeps to the anime (shelves.ts). */
+  items({ shelf, ...params }: Params, signal?: AbortSignal) { return shelf ? itemsOn(this, params, signal) : this.page(params, signal); }
+  page(params: Params, signal?: AbortSignal) { return this.get<Page>('/Items', { userId: this.userId, recursive: true, fields: CARD_FIELDS, imageTypeLimit: 1, enableImageTypes: 'Primary,Backdrop,Logo,Thumb', ...params }, signal); }
   /** Told about every title loaded in full. */
   onItem?: (it: Item) => void;
   item(id: string) { return this.get<Item>(`/Items/${id}`, { userId: this.userId, fields: DETAIL_FIELDS }).then(it => { this.onItem?.(it); return it; }); }
@@ -81,8 +87,9 @@ export class JellyfinClient {
   latest(parentId: string, limit = 20) { return this.get<Item[]>('/Items/Latest', { userId: this.userId, parentId, limit, fields: CARD_FIELDS, enableImageTypes: 'Primary,Backdrop,Logo,Thumb' }); }
   seasons(seriesId: string) { return this.get<Page>(`/Shows/${seriesId}/Seasons`, { userId: this.userId, fields: CARD_FIELDS }).then(r => r.Items); }
   episodes(seriesId: string, params: Params = {}) { return this.get<Page>(`/Shows/${seriesId}/Episodes`, { userId: this.userId, fields: CARD_FIELDS + ',Trickplay,MediaSources', ...params }).then(r => r.Items); }
-  genres(params: Params = {}) { return this.get<Page>('/Genres', { userId: this.userId, sortBy: 'SortName', ...params }).then(r => r.Items); }
-  filters(params: Params) { return this.get<{ Genres: string[]; OfficialRatings: string[]; Years: number[]; Tags: string[] }>('/Items/Filters', { userId: this.userId, ...params }); }
+  genres({ shelf, ...params }: Params = {}) { const ask = (parentId?: string) => this.get<Page>('/Genres', { userId: this.userId, sortBy: 'SortName', ...params, parentId }).then(r => r.Items); return shelf ? genresOn(this, ask) : ask(); }
+  /** The age ratings that occur. */
+  ratings({ shelf, ...params }: Params) { const ask = (parentId?: string) => this.get<{ OfficialRatings?: string[] }>('/Items/Filters', { userId: this.userId, ...params, parentId }).then(r => r.OfficialRatings ?? []); return shelf ? ratingsOn(this, ask) : ask(); }
   extras(id: string) { return this.get<Item[]>(`/Items/${id}/SpecialFeatures`, { userId: this.userId }); }
   localTrailers(id: string) { return this.get<Item[]>(`/Items/${id}/LocalTrailers`, { userId: this.userId }); }
   people(searchTerm: string, limit = 12) { return this.get<Page>('/Persons', { userId: this.userId, searchTerm, limit }).then(r => r.Items); }

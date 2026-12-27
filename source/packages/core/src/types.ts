@@ -7,7 +7,7 @@ export interface MediaStream { Index: number; Type: 'Video' | 'Audio' | 'Subtitl
 export interface MediaSource { Id: string; Name?: string; Container?: string; Size?: number; Bitrate?: number; RunTimeTicks?: number; MediaStreams?: MediaStream[]; SupportsDirectPlay?: boolean; SupportsDirectStream?: boolean; SupportsTranscoding?: boolean; TranscodingUrl?: string; TranscodingSubProtocol?: string; DefaultAudioStreamIndex?: number; DefaultSubtitleStreamIndex?: number; ETag?: string; LiveStreamId?: string }
 export interface TrickplayInfo { Width: number; Height: number; TileWidth: number; TileHeight: number; ThumbnailCount: number; Interval: number; Bandwidth?: number }
 export interface Item {
-  Id: string; Name: string; Type: string; ServerId?: string; OriginalTitle?: string; Overview?: string; Taglines?: string[];
+  Id: string; Name: string; SortName?: string; Type: string; ServerId?: string; OriginalTitle?: string; Overview?: string; Taglines?: string[];
   ProductionYear?: number; PremiereDate?: string; EndDate?: string; Status?: string; DateCreated?: string; OfficialRating?: string; CommunityRating?: number; CriticRating?: number;
   RunTimeTicks?: number; Genres?: string[]; GenreItems?: { Id: string; Name: string }[]; Studios?: { Id: string; Name: string }[]; People?: Person[]; Tags?: string[];
   SeriesId?: string; SeriesName?: string; SeasonId?: string; SeasonName?: string; IndexNumber?: number; IndexNumberEnd?: number; ParentIndexNumber?: number; ChildCount?: number; RecursiveItemCount?: number;

@@ -1,5 +1,6 @@
 // The full lists: how they can be asked for in a sentence, and the letters beside them.
 import type { JellyfinClient } from './client';
+import { kindOf } from './shelves';
 export type ListParams = Record<string, string | number | boolean | undefined>;
 export const SORTS: Record<string, { label: string; by: string; desc?: boolean }> = { az: { label: 'A to Z', by: 'SortName' }, new: { label: 'newest first', by: 'DateCreated', desc: true }, released: { label: 'by release date', by: 'PremiereDate', desc: true }, rating: { label: 'best rated first', by: 'CommunityRating', desc: true }, critics: { label: 'by critics', by: 'CriticRating', desc: true }, runtime: { label: 'shortest first', by: 'Runtime' }, random: { label: 'at random', by: 'Random' } };
 export interface Filter { watch: string; genre: string; decade: string; cert: string; quality: string; sort: string }
@@ -16,7 +17,7 @@ export const WORDS = {
 };
 /** The sentence as a question to the server. */
 export function listParams(types: string, f: Partial<Filter>): ListParams {
-  const s = SORTS[f.sort || 'az'] ?? SORTS.az; return { includeItemTypes: types, sortBy: s.by + (s.by === 'SortName' ? '' : ',SortName'), sortOrder: s.desc ? 'Descending' : 'Ascending', genres: f.genre || undefined, years: f.decade ? Array.from({ length: 10 }, (_, i) => +f.decade! + i).join(',') : undefined, officialRatings: f.cert || undefined, isPlayed: f.watch === 'seen' ? true : f.watch === 'unseen' ? false : undefined, filters: f.watch === 'started' ? 'IsResumable' : undefined, is4K: f.quality === '4k' ? true : undefined, isHd: f.quality === 'hd' ? true : undefined };
+  const s = SORTS[f.sort || 'az'] ?? SORTS.az; return { ...kindOf(types), sortBy: s.by + (s.by === 'SortName' ? '' : ',SortName'), sortOrder: s.desc ? 'Descending' : 'Ascending', genres: f.genre || undefined, years: f.decade ? Array.from({ length: 10 }, (_, i) => +f.decade! + i).join(',') : undefined, officialRatings: f.cert || undefined, isPlayed: f.watch === 'seen' ? true : f.watch === 'unseen' ? false : undefined, filters: f.watch === 'started' ? 'IsResumable' : undefined, is4K: f.quality === '4k' ? true : undefined, isHd: f.quality === 'hd' ? true : undefined };
 }
 
 // ---------- letters ----------

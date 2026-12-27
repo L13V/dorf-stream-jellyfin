@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.10.0.0",
+        "changelog": "Anime has its own page on the website and the TV app. A library with \"anime\" in its name gets a place in the menu, with its films and shows together. They are still in Movies and Shows too. Without such a library, titles marked as anime make up the page. The settings page of the plugin opens at once when you go to it directly.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/L13V/dorf-stream-jellyfin/main/dorf-stream_0.10.0.0.zip",
+        "checksum": "f0ff2b2f6957fceb2dfb6ad2632b0543",
+        "timestamp": "2026-12-27T07:16:37Z"
+      },
+      {
         "version": "0.9.2.0",
         "changelog": "The website and the TV app now follow the same rules for what they show. On the website: short ads make way for a real trailer, My List updates at once when you take something off it, and films no longer go missing from Just added when there are too few suggestions.",
         "targetAbi": "12.0.0.0",

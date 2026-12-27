@@ -2,6 +2,7 @@
 import type { JellyfinClient } from './client';
 import { bestOf, continueWatching, featured, genreArtPool, homePicks, knownItem, moodPicks, newOf, patchItem, topTen, upNext } from './library';
 import { seerrState } from './seerr';
+import { kindOf, type Shelf } from './shelves';
 import type { Item, UserData } from './types';
 const MIN = 60_000; type Kind = 'Movie' | 'Series';
 export const ask = {
@@ -10,18 +11,20 @@ export const ask = {
   /** What the Dorf-Stream plugin on the server offers. Null when it is not installed. */
   companion: (c: JellyfinClient) => ({ queryKey: ['companion'], queryFn: () => c.loadCompanion(), staleTime: 5 * MIN }),
   views: (c: JellyfinClient) => ({ queryKey: ['views'], queryFn: () => c.views(), staleTime: 30 * MIN }),
+  /** The anime libraries, and whether there is an Anime page at all. */
+  anime: (c: JellyfinClient) => ({ queryKey: ['views', 'anime'], queryFn: () => c.shelves().then(s => ({ has: s.has, ids: s.ids })), staleTime: 10 * MIN }),
   /** Whether requests can be made. A bad moment is asked about again every minute, so it never stays hidden for the whole visit. */
   seerr: (c: JellyfinClient) => ({ queryKey: ['seerr'], queryFn: () => seerrState(c), staleTime: 5 * MIN, retry: false, refetchInterval: (q: { state: { data?: unknown } }): number | false => (q.state.data === 'unreachable' || q.state.data === 'unlinked' ? MIN : false) }),
   upNext: (c: JellyfinClient, series: Item | undefined) => ({ queryKey: ['upnext', series?.Id], enabled: series?.Type === 'Series', queryFn: () => upNext(c, series!.Id) }),
   continue: (c: JellyfinClient) => ({ queryKey: ['continue'], queryFn: () => continueWatching(c) }),
-  featured: (c: JellyfinClient, type?: Kind) => ({ queryKey: ['featured', type ?? 'all'], staleTime: 30 * MIN, queryFn: () => featured(c, type) }),
+  featured: (c: JellyfinClient, type?: Shelf) => ({ queryKey: ['featured', type ?? 'all'], staleTime: 30 * MIN, queryFn: () => featured(c, type) }),
   home: (c: JellyfinClient, hero: Item[] | undefined) => ({ queryKey: ['home', hero?.map(i => i.Id).join()], enabled: !!hero, staleTime: 10 * MIN, queryFn: () => homePicks(c, hero!) }),
   top: (c: JellyfinClient, type: Kind, popular: boolean) => ({ queryKey: ['top', type, popular], staleTime: 10 * MIN, queryFn: () => topTen(c, type, popular) }),
-  genres: (c: JellyfinClient, types: string) => ({ queryKey: ['genres', types], staleTime: 60 * MIN, queryFn: () => c.genres({ includeItemTypes: types }) }),
+  genres: (c: JellyfinClient, types: string) => ({ queryKey: ['genres', types], staleTime: 60 * MIN, queryFn: () => c.genres(kindOf(types)) }),
   mood: (c: JellyfinClient, types: string, genre: string | undefined) => ({ queryKey: ['explore', types, genre], enabled: !!genre, staleTime: 10 * MIN, queryFn: () => moodPicks(c, types, genre!) }),
   newest: (c: JellyfinClient, type: string) => ({ queryKey: ['row', 'b-new', type], staleTime: 10 * MIN, queryFn: () => newOf(c, type) }),
   best: (c: JellyfinClient, type: string) => ({ queryKey: ['best-unseen', type], staleTime: 10 * MIN, queryFn: () => bestOf(c, type) }),
-  ratings: (c: JellyfinClient, types: string) => ({ queryKey: ['filters', types], staleTime: 60 * MIN, queryFn: () => c.filters({ includeItemTypes: types }) }),
+  ratings: (c: JellyfinClient, types: string) => ({ queryKey: ['filters', types], staleTime: 60 * MIN, queryFn: () => c.ratings(kindOf(types)) }),
   genreArt: (c: JellyfinClient) => ({ queryKey: ['genre-art'], staleTime: Infinity, queryFn: () => genreArtPool(c) }),
 };
 /** What is needed of TanStack's memory. */

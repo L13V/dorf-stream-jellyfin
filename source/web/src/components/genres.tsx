@@ -11,5 +11,5 @@ export function GenreExplorer({ types, skip }: { types: string; skip?: string[] 
   const q = useQuery(ask.mood(c, types, g));
   const items = useMemo(() => notShown(q.data, skip), [q.data, skip]);
   if (!names.length) return null;
-  return <Section title={TITLES.mood} more={`/genre/${encodeURIComponent(g)}`}><div className="moods" role="tablist" aria-label="Genres">{names.map(n => <button key={n} role="tab" aria-selected={n === g} className={cx(n === g && 'on')} style={{ '--h': genreHue(n) } as React.CSSProperties} onClick={() => setPick(n)}>{n}</button>)}</div><div className="swap" key={g}><Strip id={'mood' + g} items={items} /></div></Section>;
+  return <Section title={TITLES.mood} more={types === 'Anime' ? `/anime?genre=${encodeURIComponent(g)}&view=all` : `/genre/${encodeURIComponent(g)}`}><div className="moods" role="tablist" aria-label="Genres">{names.map(n => <button key={n} role="tab" aria-selected={n === g} className={cx(n === g && 'on')} style={{ '--h': genreHue(n) } as React.CSSProperties} onClick={() => setPick(n)}>{n}</button>)}</div><div className="swap" key={g}><Strip id={'mood' + g} items={items} /></div></Section>;
 }

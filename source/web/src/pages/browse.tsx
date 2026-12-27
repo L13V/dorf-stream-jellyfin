@@ -1,4 +1,4 @@
-import { ask, BROWSE_ROWS, listParams, newOf, TITLES, WORDS, type BrowseRow } from '@dorf/core';
+import { ask, BROWSE_ROWS, listParams, newOf, nounOf, TITLES, WORDS, type BrowseRow, type Shelf } from '@dorf/core';
 import { Fragment, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -18,9 +18,9 @@ function useUrl() { const [sp, set] = useSearchParams(); return { get: (k: strin
 
 /** A word in the sentence that opens its own choices. */
 const Word = Select;
-export function Browse({ type }: { type: 'Movie' | 'Series' }) {
-  const c = useClient(), u = useUrl(), featured = useFeatured(type).data, genres = useGenres(type).data ?? [], ratings = useQuery(ask.ratings(c, type)).data?.OfficialRatings ?? [];
-  const f = { genre: u.get('genre'), sort: u.get('sort'), decade: u.get('decade'), cert: u.get('cert'), watch: u.get('watch'), quality: u.get('quality') }, all = u.get('view') === 'all' || !!u.get('letter') || Object.values(f).some(Boolean), noun = type === 'Movie' ? 'Movies' : 'Shows';
+export function Browse({ type }: { type: Shelf }) {
+  const c = useClient(), u = useUrl(), featured = useFeatured(type).data, genres = useGenres(type).data ?? [], ratings = useQuery(ask.ratings(c, type)).data ?? [];
+  const f = { genre: u.get('genre'), sort: u.get('sort'), decade: u.get('decade'), cert: u.get('cert'), watch: u.get('watch'), quality: u.get('quality') }, all = u.get('view') === 'all' || !!u.get('letter') || Object.values(f).some(Boolean), noun = nounOf(type);
   const best = useQuery(ask.best(c, type)).data?.filter(x => !featured?.some(y => y.Id === x.Id)).slice(0, 3);
   const active = Object.entries(f).filter(([k, v]) => v && k !== 'sort').length;
   const rows: Record<BrowseRow, () => ReactNode> = {
@@ -28,11 +28,11 @@ export function Browse({ type }: { type: 'Movie' | 'Series' }) {
   };
   return <div className={all ? 'page plain' : 'page'}>
     {!all && (featured ? !!featured.length && <Hero items={featured} /> : <section className="hero" aria-hidden="true" />)}
-    {all && <div className="ask"><h1>Show me <Word label="Watched" value={f.watch} options={WORDS.watch} onChange={v => u.put({ watch: v, view: 'all' })} /> <Word label="Genre" value={f.genre} options={WORDS.genre(genres.map(g => g.Name))} onChange={v => u.put({ genre: v, view: 'all' })} /> {noun.toLowerCase()} from <Word label="Decade" value={f.decade} options={WORDS.decade} onChange={v => u.put({ decade: v, view: 'all' })} />{ratings.length > 1 && <>, rated <Word label="Age rating" value={f.cert} options={WORDS.cert(ratings)} onChange={v => u.put({ cert: v, view: 'all' })} /></>}{type === 'Movie' && <>, in <Word label="Quality" value={f.quality} options={WORDS.quality} onChange={v => u.put({ quality: v, view: 'all' })} /></>}, sorted <Word label="Sort by" value={f.sort || 'az'} options={WORDS.sort()} onChange={v => u.put({ sort: v, view: 'all' })} />.</h1>{(active > 0 || u.get('view')) && <button className="btn soft" onClick={() => u.put({ genre: '', sort: '', decade: '', cert: '', watch: '', letter: '', quality: '', view: '' })}><X size={18} />Start over</button>}</div>}
+    {all && <div className="ask"><h1>Show me <Word label="Watched" value={f.watch} options={WORDS.watch} onChange={v => u.put({ watch: v, view: 'all' })} /> <Word label="Genre" value={f.genre} options={WORDS.genre(genres.map(g => g.Name))} onChange={v => u.put({ genre: v, view: 'all' })} /> {noun} from <Word label="Decade" value={f.decade} options={WORDS.decade} onChange={v => u.put({ decade: v, view: 'all' })} />{ratings.length > 1 && <>, rated <Word label="Age rating" value={f.cert} options={WORDS.cert(ratings)} onChange={v => u.put({ cert: v, view: 'all' })} /></>}{type === 'Movie' && <>, in <Word label="Quality" value={f.quality} options={WORDS.quality} onChange={v => u.put({ quality: v, view: 'all' })} /></>}, sorted <Word label="Sort by" value={f.sort || 'az'} options={WORDS.sort()} onChange={v => u.put({ sort: v, view: 'all' })} />.</h1>{(active > 0 || u.get('view')) && <button className="btn soft" onClick={() => u.put({ genre: '', sort: '', decade: '', cert: '', watch: '', letter: '', quality: '', view: '' })}><X size={18} />Start over</button>}</div>}
     {all ? <Endless id={[type]} params={listParams(type, f)} letters="always" az={!f.sort || f.sort === 'az'} />
       : <div className="rows lifted">
         {BROWSE_ROWS.map(k => <Fragment key={k}>{rows[k]()}</Fragment>)}
-        {!!featured && !!best && <div className="more-all"><button className="btn soft" onClick={() => { u.put({ view: 'all' }); pageScroll(0); }}>Browse all {noun.toLowerCase()}</button></div>}</div>}
+        {!!featured && !!best && <div className="more-all"><button className="btn soft" onClick={() => { u.put({ view: 'all' }); pageScroll(0); }}>Browse all {noun}</button></div>}</div>}
   </div>;
 }
 export function Genre() { const { name = '' } = useParams(), g = decodeURIComponent(name); usePageMood(null); return <div className="page plain"><div className="bar-wrap"><h1>{g}</h1></div><Endless id={['genre-page']} params={{ includeItemTypes: 'Movie,Series', genres: g, sortBy: 'CommunityRating,SortName', sortOrder: 'Descending' }} /></div>; }

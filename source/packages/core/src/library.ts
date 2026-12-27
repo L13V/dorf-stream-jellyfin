@@ -1,16 +1,17 @@
 // What to show from the library, and in which order. One set of rules for the website and the TV app.
 import type { JellyfinClient } from './client';
+import { kindOf, type Shelf } from './shelves';
 import type { Item, Page, UserData } from './types';
 type Kind = 'Movie' | 'Series';
 /** Same shuffle all day, a new one tomorrow. */
 export function daily<T>(list: T[], salt = 0) { let s = Math.floor(Date.now() / 864e5) * 7919 + salt; const r = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); return list.map(x => [r(), x] as const).sort((a, b) => a[0] - b[0]).map(x => x[1]); }
 /** The handful of titles in the big opening feature: well rated, unseen, with artwork and preferably a logo. */
-export async function featured(c: JellyfinClient, type?: Kind): Promise<Item[]> {
-  const pick = async (t: string, n: number, salt = 0) => { const good = (await c.items({ includeItemTypes: t, sortBy: 'CommunityRating,DateCreated', sortOrder: 'Descending', limit: 60, imageTypes: 'Backdrop' })).Items.filter(i => i.BackdropImageTags?.length && i.Overview); return daily([...good.filter(i => !i.UserData?.Played && i.ImageTags?.Logo), ...good.filter(i => !i.ImageTags?.Logo)].slice(0, 40), t.length + salt).sort((a, b) => Number(!!b.ImageTags?.Logo) - Number(!!a.ImageTags?.Logo)).slice(0, n); };
+export async function featured(c: JellyfinClient, type?: Shelf): Promise<Item[]> {
+  const pick = async (t: string, n: number, salt = 0) => { const good = (await c.items({ ...kindOf(t), sortBy: 'CommunityRating,DateCreated', sortOrder: 'Descending', limit: 60, imageTypes: 'Backdrop' })).Items.filter(i => i.BackdropImageTags?.length && i.Overview); return daily([...good.filter(i => !i.UserData?.Played && i.ImageTags?.Logo), ...good.filter(i => !i.ImageTags?.Logo)].slice(0, 40), t.length + salt).sort((a, b) => Number(!!b.ImageTags?.Logo) - Number(!!a.ImageTags?.Logo)).slice(0, n); };
   if (type) return pick(type, 5, 57); const [m, s] = await Promise.all([pick('Movie', 3), pick('Series', 2)]), out: Item[] = []; for (let i = 0; i < 3; i++) { if (m[i]) out.push(m[i]); if (s[i]) out.push(s[i]); } return out;
 }
-export const newOf = (c: JellyfinClient, type: string) => c.items({ includeItemTypes: type, sortBy: 'DateCreated', sortOrder: 'Descending', limit: 20 }).then(r => r.Items);
-export const bestOf = (c: JellyfinClient, type: string) => c.items({ includeItemTypes: type, isPlayed: false, sortBy: 'CommunityRating', sortOrder: 'Descending', imageTypes: 'Backdrop', limit: 12 }).then(r => r.Items);
+export const newOf = (c: JellyfinClient, type: string) => c.items({ ...kindOf(type), sortBy: 'DateCreated', sortOrder: 'Descending', limit: 20 }).then(r => r.Items);
+export const bestOf = (c: JellyfinClient, type: string) => c.items({ ...kindOf(type), isPlayed: false, sortBy: 'CommunityRating', sortOrder: 'Descending', imageTypes: 'Backdrop', limit: 12 }).then(r => r.Items);
 export interface HomePicks { seed: { id: string; name: string } | null; like: Item[]; added: Item[]; shown: string[] }
 /** Everything the home page shows, picked together so its sections do not repeat each other. */
 export async function homePicks(c: JellyfinClient, hero: Item[]): Promise<HomePicks> {
@@ -32,7 +33,7 @@ const HUES: Record<string, number> = { Action: 8, 'Action & Adventure': 14, Adve
 export const genreHue = (g: string) => HUES[g] ?? [...g].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 360;
 /** The genres to choose a mood from, science fiction first. */
 export const moodsOf = (genres: Item[] | undefined) => { const n = (genres ?? []).map(g => g.Name).slice(0, 18), first = n.find(x => /Sci/.test(x)); return first ? [first, ...n.filter(x => x !== first)] : n; };
-export const moodPicks = (c: JellyfinClient, types: string, genre: string) => c.items({ includeItemTypes: types, genres: genre, sortBy: 'Random', limit: 24 }).then(r => r.Items);
+export const moodPicks = (c: JellyfinClient, types: string, genre: string) => c.items({ ...kindOf(types), genres: genre, sortBy: 'Random', limit: 24 }).then(r => r.Items);
 /** Leaves out what is on the page already, unless too little would be left. */
 export const notShown = (l: Item[] | undefined, shown?: string[]) => { const fresh = l?.filter(i => !shown?.includes(i.Id)); return fresh && fresh.length >= 7 ? fresh : l; };
 export const genreArtPool = (c: JellyfinClient) => c.items({ includeItemTypes: 'Movie,Series', imageTypes: 'Backdrop', sortBy: 'CommunityRating', sortOrder: 'Descending', limit: 300 }).then(r => r.Items);

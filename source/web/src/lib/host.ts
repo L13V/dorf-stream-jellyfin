@@ -73,6 +73,9 @@ export function toHash(path: string): string {
   if (title) return `#/details?id=${title[1]}${q ? '&' + q : ''}`;
   return `#/home?ds=${encodeURIComponent(path)}`;
 }
+/** Jellyfin opens an anime library as movies or shows; its address then has to lead to our Anime page. */
+export const keepAnime = (ids: string[]) => { if (ids.length) deviceStore.set('dorf.anime', ids.join()); else deviceStore.remove('dorf.anime'); };
+const isAnimeLibrary = (id: string | null) => { try { return !!id && !!deviceStore.get('dorf.anime')?.split(',').includes(id); } catch { return false; } };
 export function toPath(hash: string): string | null {
   const [p, q = ''] = hash.replace(/^#/, '').split('?'), s = new URLSearchParams(q), page = p.replace(/^!?\/?/, '/').replace(/\.html$/, '').replace(/^\/index$/, '/home');
   if (page === '/') return '/';
@@ -80,7 +83,7 @@ export function toPath(hash: string): string | null {
   if (page === '/details') { const id = s.get('id'), season = s.get('season'); return id ? `/title/${id}${season ? '?season=' + season : ''}` : null; }
   if (page === '/search') return `/search${s.get('query') ? '?q=' + encodeURIComponent(s.get('query')!) : ''}`;
   if (SETTINGS[page]) return mine(s.get('userId')) ? SETTINGS[page] + (s.get('code') ? '?code=' + encodeURIComponent(s.get('code')!) : '') : null;
-  if (page === '/movies') return '/movies'; if (page === '/tv') return '/shows';
+  if (page === '/movies' || page === '/tv') return isAnimeLibrary(s.get('topParentId')) ? '/anime' : page === '/tv' ? '/shows' : '/movies';
   return null;
 }
 const OFF = 'dorf.classic';

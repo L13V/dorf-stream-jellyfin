@@ -1,11 +1,11 @@
 // What there is to see, by name. The website and the TV app each draw it their own way, but both have to draw all of it: they fill these in with `Record<...>`, and neither can be built with one missing.
-/** The menu, in order. "Requests" only shows when requests can be made. */
-export const MENU = { home: 'Home', movies: 'Movies', shows: 'Shows', mylist: 'My List', requests: 'Requests' } as const;
+/** The menu, in order. "Requests" only shows when requests can be made, "Anime" when there is such a library (shelves.ts). */
+export const MENU = { home: 'Home', movies: 'Movies', shows: 'Shows', anime: 'Anime', mylist: 'My List', requests: 'Requests' } as const;
 export type MenuPage = keyof typeof MENU;
 /** The sections of the home page, in order, below the big feature. */
 export const HOME_ROWS = ['continue', 'added', 'like', 'top', 'mood'] as const;
 export type HomeRow = (typeof HOME_ROWS)[number];
-/** The sections of the Movies and Shows pages, in order. The way into the full list is separate: with a remote it has to come first, with a mouse last. */
+/** The sections of the Movies, Shows and Anime pages, in order. The way into the full list is separate: with a remote it has to come first, with a mouse last. */
 export const BROWSE_ROWS = ['added', 'best', 'mood'] as const;
 export type BrowseRow = (typeof BROWSE_ROWS)[number];
 /** What a search can find. */
